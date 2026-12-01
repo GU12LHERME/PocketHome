@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ícone: grade 3x3 de quadrados arredondados, o central destacado -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:pathData="M33,33h10v10h-10z M49,33h10v10h-10z M65,33h10v10h-10z M33,49h10v10h-10z M65,49h10v10h-10z M33,65h10v10h-10z M49,65h10v10h-10z M65,65h10v10h-10z" />
+    <path android:fillColor="#4FC3F7" android:pathData="M47,47h14v14h-14z" />
+</vector>

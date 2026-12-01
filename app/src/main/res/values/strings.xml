@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PocketHome</string>
+    <string name="open">Abrir</string>
+    <string name="app_info">Informações do app</string>
+    <string name="choose_wallpaper">Escolher papel de parede</string>
+    <string name="remove_wallpaper">Remover papel de parede</string>
+    <string name="refresh">Atualizar lista de apps</string>
+    <string name="android_settings">Configurações do Android</string>
+    <string name="choose_home">Trocar launcher padrão</string>
+    <string name="no_picker">Nenhum seletor de imagens disponível</string>
+    <string name="wallpaper_error">Não foi possível carregar o papel de parede</string>
+    <string name="cant_open">Não foi possível abrir %1$s</string>
+    <string name="loading_empty">Nenhum app encontrado</string>
+    <string name="hint">A abrir · X opções · START menu · L1/R1 pular</string>
+</resources>

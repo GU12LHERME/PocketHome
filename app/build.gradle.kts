@@ -1,0 +1,53 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+// Assinatura fixa opcional (secrets do GitHub). Sem ela, o APK sai assinado com a chave de debug.
+val keystorePath: String? = System.getenv("LAUNCHER_KEYSTORE")
+
+android {
+    namespace = "com.pockethome"
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = "com.pockethome"
+        minSdk = 29
+        targetSdk = 36
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+        versionName = "1.0.0"
+    }
+
+    signingConfigs {
+        create("release") {
+            if (keystorePath != null) {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("LAUNCHER_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("LAUNCHER_KEY_ALIAS")
+                keyPassword = System.getenv("LAUNCHER_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            signingConfig = if (keystorePath != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
+    }
+}

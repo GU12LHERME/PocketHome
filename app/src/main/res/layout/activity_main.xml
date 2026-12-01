@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg">
+
+    <ImageView
+        android:id="@+id/wallpaper"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop"
+        android:visibility="gone" />
+
+    <!-- Escurece o papel de parede para os nomes ficarem legíveis -->
+    <View
+        android:id="@+id/dim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/dim"
+        android:visibility="gone" />
+
+    <!-- Respeita barra de status/navegação (Android 15+ é edge-to-edge) -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fitsSystemWindows="true">
+
+    <GridView
+        android:id="@+id/grid"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        android:columnWidth="@dimen/cell_width"
+        android:drawSelectorOnTop="false"
+        android:focusable="true"
+        android:gravity="center"
+        android:horizontalSpacing="8dp"
+        android:listSelector="@drawable/selector"
+        android:numColumns="auto_fit"
+        android:paddingHorizontal="24dp"
+        android:paddingVertical="20dp"
+        android:scrollbars="none"
+        android:stretchMode="spacingWidthUniform"
+        android:verticalSpacing="12dp" />
+
+    <TextView
+        android:id="@+id/empty"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:text="@string/loading_empty"
+        android:textColor="@color/text"
+        android:visibility="gone" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_margin="10dp"
+        android:alpha="0.6"
+        android:shadowColor="#000000"
+        android:shadowRadius="4"
+        android:text="@string/hint"
+        android:textColor="@color/text"
+        android:textSize="12sp" />
+    </FrameLayout>
+</FrameLayout>
