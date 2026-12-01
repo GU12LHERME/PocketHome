@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ondas (fundo animado estilo XMB) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="2"
+        android:strokeLineCap="round" android:pathData="M2,9c3,-3 5,-3 8,0s5,3 8,0c1.4,-1.4 2.6,-2 4,-2" />
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeAlpha="0.6"
+        android:strokeLineCap="round" android:pathData="M2,15c3,-3 5,-3 8,0s5,3 8,0c1.4,-1.4 2.6,-2 4,-2" />
+</vector>

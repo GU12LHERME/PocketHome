@@ -19,6 +19,14 @@
         android:layout_height="match_parent"
         android:visibility="gone" />
 
+    <!-- Fundo animado: ondas estilo XMB (PS3/PSP) -->
+    <com.pockethome.WavesView
+        android:id="@+id/waves"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
+
     <!-- Fundo dinâmico: brilho suave na cor do app selecionado (ou do papel de parede) -->
     <View
         android:id="@+id/ambient"

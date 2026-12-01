@@ -158,6 +158,7 @@ internal fun MainActivity.customizeMenu(focus: Int = 1) {
         prefs.iconShape = it; loadApps()
     }
     choiceRow("Escurecer papel de parede", R.drawable.ic_m_dim, Prefs.Dim.entries, prefs.dim, { it.label }) { prefs.dim = it }
+    toggleRow("Fundo animado (ondas)", R.drawable.ic_m_waves, { prefs.waves }) { prefs.waves = it }
     toggleRow("Sombra nos ícones", R.drawable.ic_m_shadow, { prefs.iconShadow }) { prefs.iconShadow = it; loadApps() }
     toggleRow("Animações", R.drawable.ic_m_anim, { prefs.animations }) { prefs.animations = it }
 

@@ -41,6 +41,7 @@ class MainActivity : Activity() {
     internal lateinit var grid: AutoGridView
     internal lateinit var hud: TextView
     internal lateinit var ambient: View
+    internal lateinit var waves: WavesView
     internal lateinit var continueRow: View
     internal lateinit var continueItems: LinearLayout
     internal lateinit var wallpaper: ImageView
@@ -92,6 +93,7 @@ class MainActivity : Activity() {
         tabs.setOnFocusChangeListener { _, _ -> buildTabs() }
         hud = findViewById(R.id.hud)
         ambient = findViewById(R.id.ambient)
+        waves = findViewById(R.id.waves)
         continueRow = findViewById(R.id.continue_row)
         continueItems = findViewById(R.id.continue_items)
         hints = findViewById(R.id.hints)
@@ -157,7 +159,9 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        lifecycleResumed = true
         applyFullscreen()
+        updateWaves()
         if (prefs.showHud) startHud()
         // Recarrega só se algo mudou (app instalado/removido, ou um app aberto mudou a ordem por uso).
         if (dirty || (orderDirty && prefs.sort != Prefs.Sort.ALPHA)) loadApps()
@@ -169,6 +173,8 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        lifecycleResumed = false
+        waves.running = false // fundo animado para quando o launcher sai da tela
         stopHud()
         if (keyTester.active) keyTester.stop(reopen = false)
         super.onPause()
@@ -366,6 +372,7 @@ class MainActivity : Activity() {
 
         adapter.notifyDataSetChanged()
         applyAmbient()
+        updateWaves()
         // Tamanho do ícone mudou: os bitmaps são refeitos no tamanho novo.
         if (loadedIconPx != 0 && loadedIconPx != iconPx()) loadApps()
     }
@@ -639,6 +646,30 @@ class MainActivity : Activity() {
         if (prefs.animations) box.animate().scaleX(scale).scaleY(scale).setDuration(120).start()
         else { box.scaleX = scale; box.scaleY = scale }
     }
+
+    // ================================================================ Fundo animado
+
+    /**
+     * Ondas estilo XMB: visíveis se a opção estiver ligada; animando só com o launcher na tela,
+     * animações ligadas, sem economia de bateria e com as animações do sistema ativas.
+     */
+    internal fun updateWaves() {
+        val on = prefs.waves
+        waves.visibility = if (on) View.VISIBLE else View.GONE
+        if (!on) { waves.running = false; return }
+        val accent = prefs.accent.color
+        waves.color = Color.rgb(
+            (Color.red(accent) + 255) / 2, (Color.green(accent) + 255) / 2, (Color.blue(accent) + 255) / 2,
+        )
+        val power = getSystemService(android.os.PowerManager::class.java)
+        val systemAnim = runCatching {
+            android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE)
+        }.getOrDefault(1f)
+        waves.running = prefs.animations && !power.isPowerSaveMode && systemAnim > 0f && hasWindowFocusOrResumed()
+    }
+
+    private fun hasWindowFocusOrResumed() = !isFinishing && lifecycleResumed
+    private var lifecycleResumed = false
 
     // ================================================================ Fundo dinâmico
 

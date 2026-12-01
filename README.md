@@ -27,6 +27,7 @@ Tudo pelo controle, em START → Personalizar (ou SELECT). Os menus são cartõe
 - **Temas prontos**: Padrão, AMOLED, Meia-noite, Oceano, Floresta, Vinho, Pôr do sol, Café, Retrô, Neon, Ardósia e Carmim
 
 - Formato dos ícones: original, quadrado arredondado, squircle ou círculo; sombra nos ícones
+- Fundo animado com ondas estilo XMB (PS3/PSP), leve: 30 fps, pausa fora da tela e na economia de bateria
 - Fundo dinâmico: brilho na cor do app selecionado ou do papel de parede
 - Fileira "Continuar" com os últimos apps abertos (aba Todos)
 - Tamanho dos ícones (pequeno a enorme)

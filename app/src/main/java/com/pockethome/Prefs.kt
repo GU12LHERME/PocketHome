@@ -157,6 +157,11 @@ class Prefs(context: Context) {
         get() = enumOr(KEY_AMBIENT, Ambient.APP)
         set(v) = putEnum(KEY_AMBIENT, v)
 
+    /** Fundo animado com ondas (estilo XMB). */
+    var waves: Boolean
+        get() = sp.getBoolean(KEY_WAVES, true)
+        set(v) = sp.edit().putBoolean(KEY_WAVES, v).apply()
+
     var iconShadow: Boolean
         get() = sp.getBoolean(KEY_SHADOW, true)
         set(v) = sp.edit().putBoolean(KEY_SHADOW, v).apply()
@@ -291,7 +296,7 @@ class Prefs(context: Context) {
     fun resetAppearance() {
         sp.edit().apply {
             listOf(KEY_ICON_SIZE, KEY_ACCENT, KEY_BACKGROUND, KEY_DIM, KEY_SORT, KEY_LABELS, KEY_HINTS,
-                KEY_ANIM, KEY_CONFIRM_B, KEY_FULLSCREEN, KEY_SHAPE, KEY_AMBIENT, KEY_CONTINUE, KEY_SHADOW,
+                KEY_ANIM, KEY_CONFIRM_B, KEY_FULLSCREEN, KEY_SHAPE, KEY_AMBIENT, KEY_CONTINUE, KEY_SHADOW, KEY_WAVES,
                 KEY_HIDDEN_TABS, KEY_TAB_ID, KEY_SPACING, KEY_TEXT_SIZE, KEY_COLS_PORTRAIT, KEY_COLS_LANDSCAPE,
             ).forEach(::remove)
         }.apply()
@@ -342,6 +347,7 @@ class Prefs(context: Context) {
         private const val KEY_AMBIENT = "ambient"
         private const val KEY_CONTINUE = "show_continue"
         private const val KEY_SHADOW = "icon_shadow"
+        private const val KEY_WAVES = "waves"
         private const val KEY_HUD = "diag_hud"
         private const val KEY_STRICT = "diag_strict"
         private const val KEY_WATCHDOG = "diag_watchdog"
