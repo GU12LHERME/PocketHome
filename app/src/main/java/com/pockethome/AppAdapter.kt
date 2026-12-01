@@ -28,10 +28,10 @@ data class AppEntry(
     val component: ComponentName,
     val icon: Bitmap,
     val pinned: Boolean,
-    /** Detecção automática (categoria do Android ou emulador conhecido). */
-    val autoGame: Boolean,
-    /** Resultado final, já com a correção manual do usuário. */
-    val game: Boolean,
+    /** Categoria detectada automaticamente. */
+    val autoCategory: Category,
+    /** Categoria final, já com a correção manual do usuário. */
+    val category: Category,
 )
 
 object AppRepository {
@@ -49,14 +49,6 @@ object AppRepository {
         Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
     ) { r -> Thread(r, "icones").apply { priority = Thread.NORM_PRIORITY - 1 } }
 
-    /** Trechos de nome de pacote de emuladores e frontends comuns. */
-    private val GAME_HINTS = listOf(
-        "retroarch", "dolphin", "ppsspp", "aethersx2", "nethersx2", "duckstation", "yuzu", "sudachi",
-        "citron", "eden", "torzu", "skyline", "strato", "citra", "lime3ds", "azahar", "mupen64", "melonds",
-        "drastic", "redream", "flycast", "vita3k", "winlator", "gamehub", "daijishou", "es_de", "mgba",
-        "lemuroid", "pizzaboy", "snes9x", "mame", "scummvm", "ryujinx", "cemu", "xemu", "emulator",
-        "emu.", ".emu", "playstation", "nintendo", "steamlink", "moonlight", "xcloud", "geforcenow",
-    )
 
     fun invalidate(packageName: String?) {
         if (packageName == null) {
@@ -100,30 +92,37 @@ object AppRepository {
 
                 val icon = bitmapCache[cacheKey]?.also { Diag.iconMemHits.incrementAndGet() } ?: run {
                     val file = File(dir, fileName)
-                    val fromDisk = if (file.exists()) BitmapFactory.decodeFile(file.path) else null
+                    // Bitmaps de hardware ficam direto na memória da GPU: não precisam ser enviados
+                    // na hora de desenhar (eram os quadros lentos de "GPU real" ao rolar a grade).
+                    val fromDisk = if (file.exists()) BitmapFactory.decodeFile(file.path, HW_OPTIONS) else null
                     val bmp = if (fromDisk != null) {
                         Diag.iconDiskHits.incrementAndGet(); fromDisk
                     } else {
                         Diag.iconRenders.incrementAndGet()
-                        render(ri.loadIcon(pm), iconPx).also { b ->
-                            runCatching { file.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
-                                .onFailure { Diag.error("Ícones", "falha ao salvar $key", it) }
-                        }
+                        val sw = render(ri.loadIcon(pm), iconPx)
+                        runCatching { file.outputStream().use { sw.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+                            .onFailure { Diag.error("Ícones", "falha ao salvar $key", it) }
+                        sw.copy(Bitmap.Config.HARDWARE, false)?.also { sw.recycle() } ?: sw
                     }
                     bitmapCache.keys.removeAll { it.startsWith("$key|") }
                     bitmapCache[cacheKey] = bmp
                     bmp
                 }
                 val original = labelCache.getOrPut("$key|$stamp") { ri.loadLabel(pm).toString().trim() }
-                val autoGame = isGameAuto(ai)
+                val auto = Categorizer.categorize(ai, original)
+                val legacy = when {
+                    key in forcedGames -> Category.GAMES
+                    key in forcedApps && (auto == Category.GAMES || auto == Category.EMULATORS) -> Category.OTHER
+                    else -> null
+                }
                 AppEntry(
                     originalLabel = original,
                     label = prefs.customLabel(component) ?: original,
                     component = component,
                     icon = icon,
                     pinned = key in pinned,
-                    autoGame = autoGame,
-                    game = key in forcedGames || (autoGame && key !in forcedApps),
+                    autoCategory = auto,
+                    category = prefs.categoryOverride(component) ?: legacy ?: auto,
                 )
             }
         }
@@ -136,13 +135,7 @@ object AppRepository {
         return result
     }
 
-    private fun isGameAuto(ai: ApplicationInfo): Boolean {
-        if (ai.category == ApplicationInfo.CATEGORY_GAME) return true
-        @Suppress("DEPRECATION")
-        if (ai.flags and ApplicationInfo.FLAG_IS_GAME != 0) return true
-        val pkg = ai.packageName.lowercase()
-        return GAME_HINTS.any { it in pkg }
-    }
+    private val HW_OPTIONS = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.HARDWARE }
 
     private fun render(d: android.graphics.drawable.Drawable, px: Int): Bitmap {
         val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
@@ -155,7 +148,7 @@ object AppRepository {
         MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
 
     /** Apps de uma aba: sem ocultos, fixados primeiro, resto pela ordenação escolhida. */
-    fun visible(all: List<AppEntry>, prefs: Prefs, tab: Prefs.Tab): List<AppEntry> {
+    fun visible(all: List<AppEntry>, prefs: Prefs, tab: String): List<AppEntry> {
         val hidden = prefs.hidden
         val pinOrder = prefs.pinned
         val collator = Collator.getInstance().apply { strength = Collator.PRIMARY }
@@ -174,14 +167,22 @@ object AppRepository {
         return pinned + rest
     }
 
-    fun count(all: List<AppEntry>, hidden: Set<String>, tab: Prefs.Tab) =
-        all.count { it.component.flattenToString() !in hidden && inTab(it, tab) }
+    /** Quantos apps (não ocultos) em cada aba, numa passada só. */
+    fun counts(all: List<AppEntry>, hidden: Set<String>): Map<String, Int> {
+        val m = HashMap<String, Int>()
+        for (a in all) {
+            if (a.component.flattenToString() in hidden) continue
+            m[Prefs.TAB_ALL] = (m[Prefs.TAB_ALL] ?: 0) + 1
+            if (a.pinned) m[Prefs.TAB_FAV] = (m[Prefs.TAB_FAV] ?: 0) + 1
+            m[a.category.name] = (m[a.category.name] ?: 0) + 1
+        }
+        return m
+    }
 
-    private fun inTab(app: AppEntry, tab: Prefs.Tab) = when (tab) {
-        Prefs.Tab.ALL -> true
-        Prefs.Tab.GAMES -> app.game
-        Prefs.Tab.APPS -> !app.game
-        Prefs.Tab.FAVORITES -> app.pinned
+    private fun inTab(app: AppEntry, tab: String) = when (tab) {
+        Prefs.TAB_ALL -> true
+        Prefs.TAB_FAV -> app.pinned
+        else -> app.category.name == tab
     }
 
     fun sortedByName(all: List<AppEntry>): List<AppEntry> {
@@ -202,6 +203,35 @@ class AppAdapter(context: Context) : BaseAdapter() {
     var accent = 0
     var animations = true
     var selected = -1
+
+    /**
+     * Nomes com o texto "pré-calculado" (formato das letras já medido). Ao girar a tela a grade
+     * remede todos os nomes; com isto o Android só ajusta a largura, sem medir as letras de novo.
+     */
+    var textParams: android.text.PrecomputedText.Params? = null
+        set(v) { if (field != v) { field = v; precomputed.clear() } }
+    private val precomputed = ConcurrentHashMap<String, android.text.PrecomputedText>()
+
+    /** Pré-calcula os nomes em segundo plano (chamado após carregar a lista). */
+    fun warmLabels(labels: Collection<String>) {
+        val p = textParams ?: return
+        for (l in labels) if (!precomputed.containsKey(l)) {
+            runCatching { precomputed[l] = android.text.PrecomputedText.create(l, p) }
+        }
+    }
+
+    private fun labelText(label: String): CharSequence {
+        val p = textParams ?: return label
+        return precomputed[label] ?: runCatching { android.text.PrecomputedText.create(label, p) }
+            .getOrNull()?.also { precomputed[label] = it } ?: label
+    }
+
+    /** Lê os parâmetros de texto de um nome "modelo", com o tamanho atual. */
+    fun refreshTextParams() {
+        val proto = inflater.inflate(R.layout.item_app, null, false).findViewById<TextView>(R.id.label)
+        proto.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, textSizeSp)
+        textParams = proto.textMetricsParams
+    }
 
     fun submit(list: List<AppEntry>) {
         items = list
@@ -243,6 +273,7 @@ class AppAdapter(context: Context) : BaseAdapter() {
         if (h.boundTextSp != textSizeSp) {
             h.label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, textSizeSp)
             h.boundTextSp = textSizeSp
+            h.boundLabel = null // refaz o nome com o tamanho novo
         }
         if (h.boundShadow != shadow) {
             // Sombra no texto só com papel de parede (desenhar sombra custa).
@@ -254,7 +285,17 @@ class AppAdapter(context: Context) : BaseAdapter() {
         // (refazer o texto de cada nome era a parte cara do relayout.)
         if (h.boundIcon !== app.icon) { h.icon.setImageBitmap(app.icon); h.boundIcon = app.icon }
         h.label.visibility = if (showLabels) View.VISIBLE else View.GONE
-        if (h.boundLabel != app.label) { h.label.text = app.label; h.boundLabel = app.label; view.contentDescription = app.label }
+        if (h.boundLabel != app.label) {
+            try {
+                h.label.text = labelText(app.label)
+            } catch (e: IllegalArgumentException) {
+                // Parâmetros do texto não batem (ex.: tamanho mudou): usa texto comum.
+                textParams = null
+                h.label.text = app.label
+            }
+            h.boundLabel = app.label
+            view.contentDescription = app.label
+        }
         h.pin.visibility = if (app.pinned) View.VISIBLE else View.GONE
         if (app.pinned) h.pin.background.mutate().setTint(accent)
 

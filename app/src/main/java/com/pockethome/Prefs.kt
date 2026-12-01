@@ -44,10 +44,6 @@ class Prefs(context: Context) {
         SMALL("Pequeno", 11f), MEDIUM("Médio", 13f), LARGE("Grande", 15f)
     }
 
-    enum class Tab(val label: String) {
-        ALL("Todos"), GAMES("Jogos"), APPS("Apps"), FAVORITES("Favoritos")
-    }
-
     enum class Dim(val label: String, val alpha: Int) {
         NONE("Nenhum", 0), LOW("Leve", 64), MEDIUM("Médio", 120), HIGH("Forte", 180)
     }
@@ -82,9 +78,15 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_HINTS, true)
         set(v) = sp.edit().putBoolean(KEY_HINTS, v).apply()
 
-    var tab: Tab
-        get() = enumOr(KEY_TAB, Tab.ALL)
-        set(v) = putEnum(KEY_TAB, v)
+    /** Aba atual: "ALL" (Todos), "FAV" (Favoritos) ou o nome de uma [Category]. */
+    var tabId: String
+        get() = sp.getString(KEY_TAB_ID, TAB_ALL) ?: TAB_ALL
+        set(v) = sp.edit().putString(KEY_TAB_ID, v).apply()
+
+    /** Abas que o usuário escondeu (Personalizar → Abas). */
+    var hiddenTabs: Set<String>
+        get() = sp.getStringSet(KEY_HIDDEN_TABS, emptySet())!!.toSet()
+        set(v) = sp.edit().putStringSet(KEY_HIDDEN_TABS, v).apply()
 
     var spacing: Spacing
         get() = enumOr(KEY_SPACING, Spacing.NORMAL)
@@ -151,7 +153,21 @@ class Prefs(context: Context) {
         pinned = pinned - c.flattenToString()
     }
 
-    // Jogo ou app: detecção automática, com correção manual por app.
+    /** Categoria escolhida pelo usuário para um app (null = automática). */
+    fun categoryOverride(c: ComponentName): Category? =
+        sp.getString("cat:" + c.flattenToString(), null)?.let { n -> Category.entries.firstOrNull { it.name == n } }
+
+    fun setCategoryOverride(c: ComponentName, cat: Category?) {
+        val k = c.flattenToString()
+        sp.edit().apply {
+            if (cat == null) remove("cat:$k") else putString("cat:$k", cat.name)
+        }.apply()
+        // Correções antigas (jogo/app da v1.5) deixam de valer para este app.
+        if (k in forcedGames) forcedGames = forcedGames - k
+        if (k in forcedApps) forcedApps = forcedApps - k
+    }
+
+    // Jogo ou app (v1.5): lido só para migrar correções antigas.
     var forcedGames: Set<String>
         get() = sp.getStringSet(KEY_FORCED_GAMES, emptySet())!!.toSet()
         set(v) = sp.edit().putStringSet(KEY_FORCED_GAMES, v).apply()
@@ -212,7 +228,7 @@ class Prefs(context: Context) {
 
     /** Configurações em texto, para o relatório de diagnóstico (sem nomes de apps). */
     fun dump(): List<String> = sp.all.entries
-        .filter { (k, _) -> !k.startsWith("count:") && !k.startsWith("last:") && !k.startsWith("label:") }
+        .filter { (k, _) -> !k.startsWith("count:") && !k.startsWith("last:") && !k.startsWith("label:") && !k.startsWith("cat:") }
         .sortedBy { it.key }
         .map { (k, v) -> if (v is Set<*>) "$k: ${v.size} itens" else if (k == KEY_WALLPAPER) "$k: definido" else if (k == KEY_PINNED) "$k: ${v.toString().lines().count { it.isNotBlank() }} itens" else "$k: $v" }
 
@@ -232,7 +248,10 @@ class Prefs(context: Context) {
         private const val KEY_LABELS = "show_labels"
         private const val KEY_HINTS = "show_hints"
         private const val KEY_SPACING = "spacing2"
-        private const val KEY_TAB = "tab"
+        const val TAB_ALL = "ALL"
+        const val TAB_FAV = "FAV"
+        private const val KEY_TAB_ID = "tab_id"
+        private const val KEY_HIDDEN_TABS = "hidden_tabs"
         private const val KEY_FULLSCREEN = "fullscreen"
         private const val KEY_HUD = "diag_hud"
         private const val KEY_STRICT = "diag_strict"

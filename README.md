@@ -16,7 +16,7 @@ Launcher simples em grade para o **Retroid Pocket 6**, feito para ser usado só 
 | X ou Y (ou toque longo no app) | Opções do app: fixar, renomear, ocultar, informações, desinstalar |
 | START (ou tocar na engrenagem) | Menu: personalizar, papel de parede, apps ocultos, configurações |
 | SELECT (ou segurar a engrenagem) | Personalizar |
-| L1 / R1 | Trocar de aba (Todos, Jogos, Apps, Favoritos) |
+| L1 / R1 | Trocar de aba (categorias) |
 | L2 / R2 | Pular uma tela de ícones |
 
 ## Personalização
@@ -31,33 +31,17 @@ Tudo pelo controle, em START → Personalizar (ou SELECT):
 - Mostrar/ocultar nomes e dicas dos botões
 - Animações liga/desliga
 - Botão de confirmar A (Xbox) ou B (Nintendo)
-- Por app: fixar no início, renomear, ocultar e marcar como jogo/app
+- Por app: fixar no início, renomear, ocultar e escolher a categoria
 
-## Abas
+## Abas e categorias
 
-Os apps são separados em **Todos**, **Jogos**, **Apps** e **Favoritos** (os fixados).
-Jogos são detectados pela categoria do Android e por nomes de emuladores conhecidos
-(RetroArch, Dolphin, PPSSPP, AetherSX2/NetherSX2, DuckStation, Yuzu/Sudachi/Citron/Eden, GameHub, Winlator...).
-Se algum ficar na aba errada: X → Marcar como jogo / Marcar como app.
+Os apps são separados por gênero, cada um numa aba (L1/R1 ou toque):
+**Todos, Favoritos, Jogos, Emuladores, Social, Vídeo, Música, Fotos, Produtividade, Finanças,
+Compras, Mapas e transporte, Governo, Ferramentas e Outros**. Abas sem apps não aparecem, e dá para
+esconder as que não quiser em Personalizar → Abas.
 
-## Instalar e definir como padrão
-
-1. Baixe o APK em **Actions → última execução → Artifacts → PocketHome-apk** (vem em .zip).
-2. Instale no RP6.
-3. Aperte o botão Home e escolha **PocketHome → Sempre**.
-   Se não aparecer a pergunta: Configurações → Apps → Apps padrão → App de tela inicial.
-   Dá para abrir essa tela pelo menu START → *Trocar launcher padrão*.
-
-## Assinatura fixa (opcional, recomendado)
-
-Sem secrets, cada build é assinada com uma chave de debug diferente, e o Android só aceita
-atualizar se você desinstalar antes. Para atualizar por cima, crie estes secrets
-(Settings → Secrets and variables → Actions):
-
-- `LAUNCHER_KEYSTORE_BASE64` — o arquivo .jks em base64 (`base64 -w0 minha-chave.jks`)
-- `LAUNCHER_KEYSTORE_PASSWORD`, `LAUNCHER_KEY_ALIAS`, `LAUNCHER_KEY_PASSWORD`
-
-Pode usar a mesma keystore do CHDify.
+A categoria vem da que o app declara ao Android e de nomes conhecidos (emuladores, bancos, apps do
+governo, lojas...). Se algum ficar no lugar errado: X → Categoria.
 
 ## Diagnóstico
 

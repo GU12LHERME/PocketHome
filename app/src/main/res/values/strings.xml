@@ -20,10 +20,7 @@
     <string name="no_picker">Nenhum seletor de imagens disponível</string>
     <string name="wallpaper_error">Não foi possível carregar o papel de parede</string>
     <string name="cant_open">Não foi possível abrir %1$s</string>
-    <string name="loading_empty">Nenhum app para mostrar</string>
-    <string name="no_games">Nenhum jogo encontrado.\nNum app, aperte X (ou segure o dedo) → Marcar como jogo.</string>
-    <string name="mark_game">Marcar como jogo</string>
-    <string name="mark_app">Marcar como app</string>
+    <string name="loading_empty">Nenhum app nesta aba</string>
     <string name="rename_hint">Deixe vazio para o nome original</string>
     <string name="save">Salvar</string>
     <string name="cancel">Cancelar</string>

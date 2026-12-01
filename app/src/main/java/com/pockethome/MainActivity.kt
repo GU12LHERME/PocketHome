@@ -44,6 +44,7 @@ class MainActivity : Activity() {
     private lateinit var dim: View
     private lateinit var empty: TextView
     private lateinit var tabs: LinearLayout
+    private lateinit var tabsScroll: android.widget.HorizontalScrollView
     private lateinit var fade: View
     private lateinit var hints: LinearLayout
     private lateinit var sheet: MenuSheet
@@ -72,6 +73,7 @@ class MainActivity : Activity() {
         dim = findViewById(R.id.dim)
         empty = findViewById(R.id.empty)
         tabs = findViewById(R.id.tabs)
+        tabsScroll = findViewById(R.id.tabs_scroll)
         hud = findViewById(R.id.hud)
         fade = findViewById(R.id.fade)
         hints = findViewById(R.id.hints)
@@ -258,7 +260,8 @@ class MainActivity : Activity() {
     private fun showReport() {
         val extra = mapOf(
             "Apps (todos/visíveis)" to "${allApps.size}/${adapter.count}",
-            "Aba" to currentTab().label,
+            "Aba" to tabLabel(currentTab()),
+            "Categorias" to Category.entries.joinToString { "${it.label} ${tabCounts[it.name] ?: 0}" },
             "Ocultos" to prefs.hidden.size.toString(),
             "Papel de parede" to if (wallpaper.visibility == View.VISIBLE) "sim" else "não",
             "Painel / StrictMode ligados" to "${prefs.showHud} / ${prefs.strictMode} (deixam o app um pouco mais lento)",
@@ -361,6 +364,7 @@ class MainActivity : Activity() {
 
         adapter.showLabels = prefs.showLabels
         adapter.textSizeSp = prefs.textSize.sp
+        adapter.refreshTextParams()
         adapter.accent = accent
         adapter.animations = prefs.animations
         adapter.shadow = wallpaper.visibility == View.VISIBLE
@@ -481,12 +485,25 @@ class MainActivity : Activity() {
 
     // ================================================================ Abas
 
-    private fun availableTabs(): List<Prefs.Tab> = buildList {
-        add(Prefs.Tab.ALL); add(Prefs.Tab.GAMES); add(Prefs.Tab.APPS)
-        if (prefs.pinned.isNotEmpty()) add(Prefs.Tab.FAVORITES)
+    private var tabCounts: Map<String, Int> = emptyMap()
+
+    private fun tabLabel(id: String) = when (id) {
+        Prefs.TAB_ALL -> "Todos"
+        Prefs.TAB_FAV -> "Favoritos"
+        else -> Category.entries.firstOrNull { it.name == id }?.label ?: id
     }
 
-    private fun currentTab(): Prefs.Tab = prefs.tab.takeIf { it in availableTabs() } ?: Prefs.Tab.ALL
+    /** Todos, Favoritos (se houver fixados) e as categorias que têm apps e não foram escondidas. */
+    private fun availableTabs(): List<String> = buildList {
+        val hiddenTabs = prefs.hiddenTabs
+        add(Prefs.TAB_ALL)
+        if ((tabCounts[Prefs.TAB_FAV] ?: 0) > 0 && Prefs.TAB_FAV !in hiddenTabs) add(Prefs.TAB_FAV)
+        for (c in Category.entries) {
+            if ((tabCounts[c.name] ?: 0) > 0 && c.name !in hiddenTabs) add(c.name)
+        }
+    }
+
+    private fun currentTab(): String = prefs.tabId.takeIf { it in availableTabs() } ?: Prefs.TAB_ALL
 
     /** L1/R1 (ou tocar na aba): troca de aba, em ciclo. */
     private fun switchTab(direction: Int) {
@@ -495,21 +512,21 @@ class MainActivity : Activity() {
         selectTab(list[(i + direction + list.size) % list.size])
     }
 
-    private fun selectTab(tab: Prefs.Tab) {
+    private fun selectTab(tab: String) {
         if (tab == currentTab()) return
-        prefs.tab = tab
+        prefs.tabId = tab
         refreshGrid(null)
     }
 
     private fun buildTabs() {
         tabs.removeAllViews()
         val accent = prefs.accent.color
-        val hidden = prefs.hidden
         val current = currentTab()
+        var selectedView: View? = null
         for (tab in availableTabs()) {
             val selected = tab == current
-            val count = AppRepository.count(allApps, hidden, tab)
-            val label = android.text.SpannableStringBuilder(tab.label).apply {
+            val count = tabCounts[tab] ?: 0
+            val label = android.text.SpannableStringBuilder(tabLabel(tab)).apply {
                 if (allApps.isNotEmpty()) {
                     val start = length
                     append("  $count")
@@ -518,7 +535,7 @@ class MainActivity : Activity() {
                     setSpan(android.text.style.RelativeSizeSpan(0.85f), start, length, 0)
                 }
             }
-            tabs.addView(TextView(this).apply {
+            val v = TextView(this).apply {
                 text = label
                 setTextColor(if (selected) Color.WHITE else 0xB3FFFFFF.toInt())
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
@@ -535,9 +552,15 @@ class MainActivity : Activity() {
                     setStroke(dp(1.5f).toInt(), accent)
                 } else getDrawable(R.drawable.chip_ripple)
                 setOnClickListener { selectTab(tab) }
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36f).toInt()).apply {
+            }
+            if (selected) selectedView = v
+            tabs.addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36f).toInt()).apply {
                 marginEnd = dp(4f).toInt()
             })
+        }
+        // Com muitas abas, rola a barra para a aba atual ficar visível.
+        selectedView?.let { v ->
+            tabsScroll.post { tabsScroll.smoothScrollTo((v.left - dp(48f).toInt()).coerceAtLeast(0), 0) }
         }
     }
 
@@ -613,6 +636,7 @@ class MainActivity : Activity() {
             Diag.lastLoadMs = android.os.SystemClock.elapsedRealtime() - t0
             Diag.lastLoadApps = apps.size
             Diag.log("Apps", "${apps.size} apps carregados em ${Diag.lastLoadMs} ms (${Diag.cacheLine()})")
+            adapter.warmLabels(apps.map { it.label })
             main.post {
                 loading = false
                 loadedIconPx = px
@@ -624,10 +648,11 @@ class MainActivity : Activity() {
     }
 
     private fun refreshGrid(keep: ComponentName? = adapter.itemOrNull(grid.selectedItemPosition)?.component) {
+        tabCounts = AppRepository.counts(allApps, prefs.hidden)
         val tab = currentTab()
         val visible = AppRepository.visible(allApps, prefs, tab)
         adapter.submit(visible)
-        empty.setText(if (tab == Prefs.Tab.GAMES) R.string.no_games else R.string.loading_empty)
+        empty.setText(R.string.loading_empty)
         empty.visibility = if (visible.isEmpty() && allApps.isNotEmpty()) View.VISIBLE else View.GONE
         buildTabs()
         if (!Diag.startupLogged && visible.isNotEmpty()) {
@@ -665,9 +690,7 @@ class MainActivity : Activity() {
                     prefs.togglePin(app.component); loadApps()
                 },
                 MenuSheet.Row(getString(R.string.rename)) { renameDialog(app) },
-                MenuSheet.Row(getString(if (app.game) R.string.mark_app else R.string.mark_game)) {
-                    prefs.setGame(app.component, !app.game, app.autoGame); loadApps()
-                },
+                MenuSheet.Row("Categoria", value = app.category.label, submenu = true) { categoryDialog(app) },
                 MenuSheet.Row(getString(R.string.hide)) {
                     prefs.hide(app.component); refreshGrid(null)
                     toast(getString(R.string.hide_toast, app.label))
@@ -676,6 +699,43 @@ class MainActivity : Activity() {
                 MenuSheet.Row(getString(R.string.uninstall), danger = true) { uninstall(app.component) },
             ),
             subtitle = app.component.packageName,
+        )
+    }
+
+    /** Escolher a categoria (gênero) de um app; "Automática" volta à detecção. */
+    private fun categoryDialog(app: AppEntry) {
+        val overridden = prefs.categoryOverride(app.component) != null
+        val rows = mutableListOf(
+            MenuSheet.Row("Automática (${app.autoCategory.label})", checked = !overridden) {
+                prefs.setCategoryOverride(app.component, null); loadApps()
+            }
+        )
+        Category.entries.forEach { c ->
+            rows += MenuSheet.Row(c.label, checked = overridden && app.category == c) {
+                prefs.setCategoryOverride(app.component, c); loadApps()
+            }
+        }
+        sheet.show("Categoria de ${app.label}", rows,
+            focus = if (overridden) Category.entries.indexOf(app.category) + 1 else 0)
+    }
+
+    /** Escolher quais abas aparecem. */
+    private fun tabsDialog(index: Int) {
+        val hidden = prefs.hiddenTabs.toMutableSet()
+        val ids = listOf(Prefs.TAB_FAV) + Category.entries.map { it.name }
+        sheet.show(
+            "Abas",
+            ids.map { id ->
+                MenuSheet.Row(tabLabel(id), value = (tabCounts[id] ?: 0).toString(), checked = id !in hidden, closeOnClick = false) { h ->
+                    if (id in hidden) hidden -= id else hidden += id
+                    h.setChecked(id !in hidden)
+                }
+            },
+            subtitle = "Abas sem apps não aparecem. \"Todos\" sempre aparece.",
+            footer = MenuSheet.Row(getString(R.string.done)) {
+                prefs.hiddenTabs = hidden; refreshGrid(); customizeMenu(index)
+            },
+            onCancel = { customizeMenu(index) },
         )
     }
 
@@ -770,6 +830,11 @@ class MainActivity : Activity() {
         choiceRow("Cor de destaque", Prefs.Accent.entries, prefs.accent, { it.label }) { prefs.accent = it }
         choiceRow("Fundo", Prefs.Background.entries, prefs.background, { it.label }) { prefs.background = it }
         choiceRow("Escurecer papel de parede", Prefs.Dim.entries, prefs.dim, { it.label }) { prefs.dim = it }
+        run {
+            val index = rows.size
+            val shown = Category.entries.count { it.name !in prefs.hiddenTabs && (tabCounts[it.name] ?: 0) > 0 }
+            rows += MenuSheet.Row("Abas (categorias)", value = "$shown visíveis", submenu = true) { tabsDialog(index) }
+        }
         choiceRow("Ordenar apps", Prefs.Sort.entries, prefs.sort, { it.label }) { prefs.sort = it; refreshGrid(null) }
         rows += toggleRow("Nomes dos apps", { prefs.showLabels }) { prefs.showLabels = it }
         rows += toggleRow("Dicas dos botões (tela deitada)", { prefs.showHints }) { prefs.showHints = it }
