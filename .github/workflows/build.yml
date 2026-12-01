@@ -93,6 +93,7 @@ jobs:
     runs-on: ubuntu-24.04
     needs: android
     steps:
+      - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with:
           name: PocketHome-apk
@@ -110,23 +111,8 @@ jobs:
           arch: x86_64
           disable-animations: false
           emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none -memory 3072
-          script: |
-            adb install -r "$(ls apk/PocketHome-*.apk | head -1)"
-            adb logcat -c
-            adb shell am start -n com.pockethome/.MainActivity
-            sleep 6
-            for k in 20 20 22 22 96 4 103 103 102 108 4 109 4 99 4 19 19 21 22 96 4; do adb shell input keyevent $k; sleep 0.6; done
-            adb shell settings put system accelerometer_rotation 0
-            mkdir -p telas
-            shot() { sleep 2; adb shell screencap -p /sdcard/t.png && adb pull /sdcard/t.png "telas/$1.png" > /dev/null; }
-            for rot in 0 1; do adb shell settings put system user_rotation $rot; sleep 3; n=$([ $rot = 0 ] && echo em-pe || echo deitado); shot "$n-inicio"; adb shell input keyevent 108; shot "$n-menu"; adb shell input keyevent 96; shot "$n-personalizar"; adb shell input keyevent 22; adb shell input keyevent 96; shot "$n-fundo"; adb shell input keyevent 4; adb shell input keyevent 4; adb shell input keyevent 4; sleep 1; done
-            adb shell settings put system user_rotation 0
-            sleep 3
-            cp telas/em-pe-inicio.png tela.png
-            adb logcat -d > logcat.txt
-            if grep -A6 "FATAL EXCEPTION" logcat.txt | grep -q "com.pockethome" || grep -q "ANR in com.pockethome" logcat.txt; then grep -A20 "FATAL EXCEPTION" logcat.txt; echo "::error::O launcher travou no emulador"; exit 1; fi
-            adb shell pidof com.pockethome || { echo "::error::O launcher não está rodando"; exit 1; }
-            echo "Launcher rodou sem travar."
+          # Cada linha de "script" roda num shell separado: o roteiro fica num arquivo próprio.
+          script: bash .github/emulador.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:

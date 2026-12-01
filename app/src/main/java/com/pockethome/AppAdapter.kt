@@ -76,8 +76,10 @@ object AppRepository {
         val pm = context.packageManager
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val pinned = prefs.pinned.toSet()
-        val forcedGames = prefs.forcedGames
-        val forcedApps = prefs.forcedApps
+        // Correções "jogo/app" da v1.5: aplicadas uma última vez e convertidas em categoria (abaixo).
+        val forcedGames = prefs.legacyForcedGames
+        val forcedApps = prefs.legacyForcedApps
+        val migrated = ConcurrentHashMap<ComponentName, Category>()
         val dir = File(context.cacheDir, "icons").apply { mkdirs() }
         val usedFiles = HashSet<String>()
 
@@ -136,6 +138,7 @@ object AppRepository {
                     key in forcedApps && (auto == Category.GAMES || auto == Category.EMULATORS) -> Category.OTHER
                     else -> null
                 }
+                if (legacy != null) migrated[component] = legacy
                 AppEntry(
                     originalLabel = original,
                     label = prefs.customLabel(component) ?: original,
@@ -151,6 +154,8 @@ object AppRepository {
         val result = pool.invokeAll(tasks).mapNotNull { f ->
             runCatching { f.get() }.onFailure { Diag.error("Apps", "falha ao carregar um app", it.cause ?: it) }.getOrNull()
         }
+
+        if (forcedGames.isNotEmpty() || forcedApps.isNotEmpty()) prefs.finishLegacyMigration(migrated)
 
         // Apaga do disco ícones de apps removidos ou de tamanhos/formatos antigos (e suas cores).
         dir.listFiles()?.forEach { if (it.name !in usedFiles) it.delete() }
@@ -262,7 +267,7 @@ class AppAdapter(context: Context) : BaseAdapter() {
 
     /** Lê os parâmetros de texto de um nome "modelo", com o tamanho atual. */
     fun refreshTextParams() {
-        val proto = inflater.inflate(R.layout.item_app, null, false).findViewById<TextView>(R.id.label)
+        val proto = inflater.inflate(R.layout.item_app, android.widget.FrameLayout(inflater.context), false).findViewById<TextView>(R.id.label)
         proto.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, textSizeSp)
         textParams = proto.textMetricsParams
     }

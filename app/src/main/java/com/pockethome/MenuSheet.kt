@@ -122,6 +122,17 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
     }
 
     private var current: Dialog? = null
+
+    /**
+     * Janela do menu. Toda forma de "cancelar" (B, Voltar, gesto de voltar, tocar fora) passa
+     * por [cancel]: com menu anterior, volta para ele na mesma janela (sem fechar e reabrir,
+     * o que fazia a tela piscar escuro); sem menu anterior, fecha.
+     */
+    private inner class SheetDialog : Dialog(activity, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar) {
+        override fun cancel() {
+            if (current === this && backStack.isNotEmpty()) back() else super.cancel()
+        }
+    }
     private val accent get() = prefs.accent.color
 
     /** Fecha o menu e esquece o histórico (Home, girar fora de menu, etc.). */
@@ -205,7 +216,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         shown = now
         shownViews = rowViews
         reopenCurrent = reopen ?: { f -> reshow(now, f) }
-        val dialog = reuse ?: Dialog(activity, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar)
+        val dialog = reuse ?: SheetDialog()
         if (reuse != null) {
             // Vindo de um campo de texto (renomear), o teclado não deve ficar aberto.
             reuse.window?.let { w ->
@@ -589,7 +600,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
     private fun handleKey(d: android.content.DialogInterface, keyCode: Int, event: KeyEvent): Boolean {
         val confirm = if (prefs.confirmWithB) KeyEvent.KEYCODE_BUTTON_B else KeyEvent.KEYCODE_BUTTON_A
         val back = if (prefs.confirmWithB) KeyEvent.KEYCODE_BUTTON_A else KeyEvent.KEYCODE_BUTTON_B
-        val ours = keyCode == confirm || keyCode == back || keyCode == KeyEvent.KEYCODE_BACK ||
+        val ours = keyCode == confirm || keyCode == back ||
             keyCode == KeyEvent.KEYCODE_BUTTON_START || keyCode == KeyEvent.KEYCODE_BUTTON_SELECT
         if (!ours) return false
         if (event.action == KeyEvent.ACTION_DOWN) {
@@ -599,8 +610,8 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         if (event.action != KeyEvent.ACTION_UP || !pressedHere.remove(keyCode)) return true
         when (keyCode) {
             confirm -> (d as? Dialog)?.currentFocus?.performClick()
-            // Voltar: menu anterior na mesma janela; sem menu anterior, fecha.
-            else -> if (backStack.isNotEmpty()) back() else d.cancel()
+            // Voltar: menu anterior na mesma janela; sem menu anterior, fecha (ver SheetDialog).
+            else -> d.cancel()
         }
         return true
     }

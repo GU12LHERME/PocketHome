@@ -9,6 +9,7 @@ import android.graphics.RectF
 import android.view.View
 
 /** Interruptor visual (liga/desliga) desenhado à mão, com o deslizar da bolinha animado. */
+@android.annotation.SuppressLint("ViewConstructor") // criado só por código (precisa da cor de destaque)
 class SwitchView(context: Context, private val accent: Int) : View(context) {
     private val d = resources.displayMetrics.density
     private val track = Paint(Paint.ANTI_ALIAS_FLAG)

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">PocketHome</string>
-    <string name="apps_title">Apps</string>
+    <string name="pin_emoji" translatable="false">📌</string>
     <string name="continue_label">CONTINUAR</string>
     <string name="open">Abrir</string>
     <string name="pin">Fixar no início</string>

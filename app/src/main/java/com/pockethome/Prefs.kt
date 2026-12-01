@@ -248,28 +248,23 @@ class Prefs(context: Context) {
         sp.edit().apply {
             if (cat == null) remove("cat:$k") else putString("cat:$k", cat.name)
         }.apply()
-        // Correções antigas (jogo/app da v1.5) deixam de valer para este app.
-        if (k in forcedGames) forcedGames = forcedGames - k
-        if (k in forcedApps) forcedApps = forcedApps - k
     }
 
-    // Jogo ou app (v1.5): lido só para migrar correções antigas.
-    var forcedGames: Set<String>
-        get() = sp.getStringSet(KEY_FORCED_GAMES, emptySet())!!.toSet()
-        set(v) = sp.edit().putStringSet(KEY_FORCED_GAMES, v).apply()
+    // Correções "jogo ou app" da v1.5. Só são lidas uma vez, para virar categoria escolhida
+    // (ver [finishLegacyMigration]); depois são apagadas.
+    val legacyForcedGames: Set<String> get() = sp.getStringSet(KEY_FORCED_GAMES, emptySet())!!.toSet()
+    val legacyForcedApps: Set<String> get() = sp.getStringSet(KEY_FORCED_APPS, emptySet())!!.toSet()
 
-    var forcedApps: Set<String>
-        get() = sp.getStringSet(KEY_FORCED_APPS, emptySet())!!.toSet()
-        set(v) = sp.edit().putStringSet(KEY_FORCED_APPS, v).apply()
-
-    /** Marca como jogo ou app; se coincidir com a detecção automática, remove a correção. */
-    fun setGame(c: ComponentName, game: Boolean, auto: Boolean) {
-        val k = c.flattenToString()
-        var g = forcedGames - k
-        var a = forcedApps - k
-        if (game != auto) { if (game) g = g + k else a = a + k }
-        forcedGames = g
-        forcedApps = a
+    /** Grava as correções antigas como categoria (sem sobrescrever escolhas novas) e as apaga. */
+    fun finishLegacyMigration(converted: Map<ComponentName, Category>) {
+        sp.edit().apply {
+            for ((c, cat) in converted) {
+                val k = "cat:" + c.flattenToString()
+                if (!sp.contains(k)) putString(k, cat.name)
+            }
+            remove(KEY_FORCED_GAMES)
+            remove(KEY_FORCED_APPS)
+        }.apply()
     }
 
     fun customLabel(c: ComponentName): String? = sp.getString("label:" + c.flattenToString(), null)
@@ -323,8 +318,6 @@ class Prefs(context: Context) {
         val prefix = "$pkg/"
         pinned = pinned.filterNot { it.startsWith(prefix) }
         hidden = hidden.filterNot { it.startsWith(prefix) }.toSet()
-        forcedGames = forcedGames.filterNot { it.startsWith(prefix) }.toSet()
-        forcedApps = forcedApps.filterNot { it.startsWith(prefix) }.toSet()
         sp.edit().apply {
             sp.all.keys.filter { k ->
                 listOf("label:", "cat:", "count:", "last:").any { k.startsWith(it + prefix) }

@@ -59,7 +59,14 @@ object DiagReports {
         val pm = a.getSystemService(PowerManager::class.java)
         appendLine("Economia de bateria: ${if (pm.isPowerSaveMode) "ligada" else "desligada"}")
         appendLine("Temperatura (estado térmico): " + when (pm.currentThermalStatus) {
-            0 -> "normal"; 1 -> "leve"; 2 -> "moderado"; 3 -> "severo"; 4 -> "crítico"; else -> "${pm.currentThermalStatus}"
+            PowerManager.THERMAL_STATUS_NONE -> "normal"
+            PowerManager.THERMAL_STATUS_LIGHT -> "leve"
+            PowerManager.THERMAL_STATUS_MODERATE -> "moderado"
+            PowerManager.THERMAL_STATUS_SEVERE -> "severo"
+            PowerManager.THERMAL_STATUS_CRITICAL -> "crítico"
+            PowerManager.THERMAL_STATUS_EMERGENCY -> "emergência"
+            PowerManager.THERMAL_STATUS_SHUTDOWN -> "desligando"
+            else -> "${pm.currentThermalStatus}"
         })
         val am = a.getSystemService(ActivityManager::class.java)
         val mi = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
@@ -67,7 +74,10 @@ object DiagReports {
             (if (mi.lowMemory) " (pouca memória!)" else "") + ", limite por app ${am.memoryClass} MB")
         val pss = am.getProcessMemoryInfo(intArrayOf(android.os.Process.myPid())).firstOrNull()?.totalPss ?: 0
         appendLine("Memória usada pelo PocketHome (PSS): ${pss / 1024} MB")
-        appendLine("Espaço livre (armazenamento interno): ${a.cacheDir.usableSpace / 1_048_576} MB")
+        // Só informativo (não reserva espaço), por isso usableSpace basta.
+        @android.annotation.SuppressLint("UsableSpace")
+        val free = a.cacheDir.usableSpace / 1_048_576
+        appendLine("Espaço livre (armazenamento interno): $free MB")
         appendLine()
         appendLine("— Controles conectados —")
         InputDevice.getDeviceIds().toList().mapNotNull { id -> InputDevice.getDevice(id) }

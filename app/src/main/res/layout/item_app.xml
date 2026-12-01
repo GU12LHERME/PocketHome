@@ -36,7 +36,7 @@
             android:shadowColor="#AA000000"
             android:shadowDy="1"
             android:shadowRadius="3"
-            android:text="📌"
+            android:text="@string/pin_emoji"
             android:textSize="16sp"
             android:visibility="gone" />
     </FrameLayout>

@@ -158,6 +158,7 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(packageReceiver, filter, Context.RECEIVER_EXPORTED)
         else registerReceiver(packageReceiver, filter)
 
+        registerBack()
         applyAppearance()
         loadWallpaper()
         // Linha do tempo: primeiro quadro desenhado.
@@ -310,8 +311,23 @@ class MainActivity : Activity() {
         }
     }
 
+    /**
+     * Voltar na tela inicial: o launcher nunca fecha. Com o foco na barra de abas, volta para
+     * os apps. Android 13+: pelo OnBackInvokedCallback (o único chamado pelo gesto de voltar
+     * a partir do Android 16); antes disso, pelo onBackPressed.
+     */
+    private fun onLauncherBack() {
+        if (tabs.hasFocus()) focusContent()
+    }
+
+    private fun registerBack() {
+        if (Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(
+            android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { onLauncherBack() }
+    }
+
+    @android.annotation.SuppressLint("GestureBackNavigation") // só Android 10–12; 13+ usa registerBack()
     @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {}
+    override fun onBackPressed() { onLauncherBack() }
 
     /** Girou a tela: refaz o cabeçalho e as colunas. */
     override fun onConfigurationChanged(newConfig: Configuration) {
