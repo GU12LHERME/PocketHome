@@ -682,7 +682,12 @@ class MainActivity : Activity() {
                 setOnClickListener { launchApp(app, this) }
                 setOnLongClickListener { appMenuFor(app, this); true }
                 setOnFocusChangeListener { _, has -> if (has && prefs.ambient == Prefs.Ambient.APP) setAmbient(app.color) }
-                addView(ImageView(this@MainActivity).apply { setImageBitmap(app.icon) }, android.widget.FrameLayout.LayoutParams(size, size))
+                clipToPadding = false
+                val ratio = if (loadedIconPx > 0) app.icon.width.toFloat() / loadedIconPx else 1f
+                val view = (size * ratio).toInt()
+                val m = -(view - size) / 2
+                addView(ImageView(this@MainActivity).apply { setImageBitmap(app.icon) },
+                    android.widget.FrameLayout.LayoutParams(view, view).apply { setMargins(m, m, m, m) })
             }
             continueItems.addView(cell)
         }
@@ -755,6 +760,7 @@ class MainActivity : Activity() {
                 loading = false
                 adapter.placeholders = 0
                 loadedIconPx = px
+                adapter.renderPx = px
                 allApps = apps
                 refreshGrid()
                 if (reloadPending) { reloadPending = false; loadApps() }
@@ -962,6 +968,7 @@ class MainActivity : Activity() {
             prefs.iconShape = it; loadApps()
         }
         choiceRow("Escurecer papel de parede", R.drawable.ic_m_dim, Prefs.Dim.entries, prefs.dim, { it.label }) { prefs.dim = it }
+        toggleRow("Sombra nos ícones", R.drawable.ic_m_shape, { prefs.iconShadow }) { prefs.iconShadow = it; loadApps() }
         toggleRow("Animações", R.drawable.ic_m_anim, { prefs.animations }) { prefs.animations = it }
 
         section("Grade")

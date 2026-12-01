@@ -69,6 +69,7 @@ object AppRepository {
     /** Todos os apps abríveis (inclui ocultos), sem o próprio launcher. Roda fora da thread principal. */
     fun queryAll(context: Context, prefs: Prefs, iconPx: Int): List<AppEntry> {
         val shape = prefs.iconShape
+        val shadow = prefs.iconShadow
         // Cor principal de cada ícone, guardada junto do cache (bitmaps de hardware não podem ser lidos).
         val colors = context.getSharedPreferences("icon_colors", Context.MODE_PRIVATE)
         val newColors = ConcurrentHashMap<String, Int>()
@@ -92,7 +93,7 @@ object AppRepository {
                 val key = component.flattenToString()
                 // A data do APK muda quando o app é atualizado: vira parte da chave do cache.
                 val stamp = runCatching { File(ai.sourceDir).lastModified() }.getOrDefault(0L)
-                val cacheKey = "$key|$stamp|$iconPx|${shape.name}"
+                val cacheKey = "$key|$stamp|$iconPx|${shape.name}|${if (shadow) "s" else "-"}"
                 val fileName = sha1(cacheKey) + ".png"
                 synchronized(usedFiles) { usedFiles += fileName }
 
@@ -111,8 +112,9 @@ object AppRepository {
                         fromDisk
                     } else {
                         Diag.iconRenders.incrementAndGet()
-                        val sw = IconRenderer.render(ri.loadIcon(pm), iconPx, shape)
-                        newColors[fileName] = IconRenderer.dominantColor(sw)
+                        val plain = IconRenderer.render(ri.loadIcon(pm), iconPx, shape)
+                        newColors[fileName] = IconRenderer.dominantColor(plain)
+                        val sw = if (shadow) IconRenderer.addShadow(plain).also { plain.recycle() } else plain
                         runCatching { file.outputStream().use { sw.compress(Bitmap.CompressFormat.PNG, 100, it) } }
                             .onFailure { Diag.error("Ícones", "falha ao salvar $key", it) }
                         sw.copy(Bitmap.Config.HARDWARE, false)?.also { sw.recycle() } ?: sw
@@ -217,6 +219,8 @@ class AppAdapter(context: Context) : BaseAdapter() {
     private var items: List<AppEntry> = emptyList()
 
     var iconPx = (64 * density).toInt()
+    /** Tamanho em que os bitmaps foram desenhados; com sombra a imagem é maior que o ícone. */
+    var renderPx = 0
     var textSizeSp = 13f
     var showLabels = true
     var shadow = false
@@ -290,7 +294,9 @@ class AppAdapter(context: Context) : BaseAdapter() {
         if (app == null) {
             // Placeholder de carregamento.
             if (h.boundIconPx != iconPx) {
-                h.icon.layoutParams = h.icon.layoutParams.apply { width = iconPx; height = iconPx }
+                h.icon.layoutParams = (h.icon.layoutParams as android.widget.FrameLayout.LayoutParams).apply {
+                    width = iconPx; height = iconPx; setMargins(0, 0, 0, 0)
+                }
                 h.boundIconPx = iconPx
             }
             h.icon.setImageResource(R.drawable.placeholder_icon)
@@ -302,9 +308,16 @@ class AppAdapter(context: Context) : BaseAdapter() {
         }
 
         // Só mexe no layout quando algo realmente mudou (evita relayout a cada rolagem).
-        if (h.boundIconPx != iconPx) {
-            h.icon.layoutParams = h.icon.layoutParams.apply { width = iconPx; height = iconPx }
-            h.boundIconPx = iconPx
+        // Com sombra, a imagem é maior que o ícone: aumenta a view e usa margem negativa
+        // para o ícone continuar do mesmo tamanho e a sombra "vazar" para fora.
+        val ratio = if (renderPx > 0) app.icon.width.toFloat() / renderPx else 1f
+        val viewPx = (iconPx * ratio).toInt()
+        if (h.boundIconPx != viewPx) {
+            val m = -(viewPx - iconPx) / 2
+            h.icon.layoutParams = (h.icon.layoutParams as android.widget.FrameLayout.LayoutParams).apply {
+                width = viewPx; height = viewPx; setMargins(m, m, m, m)
+            }
+            h.boundIconPx = viewPx
         }
         if (h.boundTextSp != textSizeSp) {
             h.label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, textSizeSp)

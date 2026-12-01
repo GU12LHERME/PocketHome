@@ -1,6 +1,8 @@
 package com.pockethome
 
 import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
+import android.graphics.Paint
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Path
@@ -61,6 +63,29 @@ object IconRenderer {
             }
             Prefs.IconShape.ORIGINAL -> addRect(0f, 0f, s, s, Path.Direction.CW)
         }
+    }
+
+    /** Quanto a imagem cresce para caber a sombra (10% de cada lado). */
+    const val SHADOW_RATIO = 1.2f
+
+    /**
+     * Devolve o ícone com uma sombra suave embaixo, já desenhada na imagem
+     * (custo zero na hora de desenhar a grade). A imagem fica [SHADOW_RATIO] vezes maior.
+     */
+    fun addShadow(icon: Bitmap): Bitmap {
+        val px = icon.width
+        val margin = ((px * SHADOW_RATIO - px) / 2f).toInt()
+        val out = Bitmap.createBitmap(px + 2 * margin, px + 2 * margin, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val alpha = icon.extractAlpha()
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x70000000
+            maskFilter = BlurMaskFilter(px * 0.05f, BlurMaskFilter.Blur.NORMAL)
+        }
+        canvas.drawBitmap(alpha, margin.toFloat(), margin + px * 0.035f, paint)
+        canvas.drawBitmap(icon, margin.toFloat(), margin.toFloat(), null)
+        alpha.recycle()
+        return out
     }
 
     /** Cor principal "viva" do ícone (ignora transparente, branco, preto e cinza). */
