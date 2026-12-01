@@ -70,7 +70,7 @@ object DiagReports {
         appendLine("Espaço livre (armazenamento interno): ${a.cacheDir.usableSpace / 1_048_576} MB")
         appendLine()
         appendLine("— Controles conectados —")
-        InputDevice.getDeviceIds().mapNotNull { InputDevice.getDevice(it) }
+        InputDevice.getDeviceIds().toList().mapNotNull { id -> InputDevice.getDevice(id) }
             .filter { !it.isVirtual }
             .forEach { d ->
                 val kinds = buildList {
