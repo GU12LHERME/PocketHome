@@ -249,10 +249,9 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         val views = ArrayList<View>(rows.size)
         var line: LinearLayout? = null
         var used = 0
-        fun flush() {
-            line?.let { l -> repeat(cols - used) { l.addView(View(activity), LinearLayout.LayoutParams(0, 1, 1f)) } }
-            line = null; used = 0
-        }
+        // Linha incompleta: o espaço que sobra vem do weightSum (antes eram "espaços" de 1 px,
+        // e a linha inteira ficava com 1 px de altura — os cartões sumiam no modo deitado).
+        fun flush() { line = null; used = 0 }
         for (row in rows) {
             if (row.header) {
                 flush()
@@ -261,7 +260,10 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
                 continue
             }
             if (line == null) {
-                line = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+                line = LinearLayout(activity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    weightSum = cols.toFloat()
+                }
                 into.addView(line)
             }
             val tile = buildTile(row)
