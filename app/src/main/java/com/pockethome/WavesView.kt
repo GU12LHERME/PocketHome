@@ -109,11 +109,14 @@ class WavesView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
 
     private fun y(w: Wave, x: Float, width: Float, t: Float, offset: Float): Float {
         val h = height.toFloat()
-        val k = (2 * PI * w.freq / width).toFloat()
+        // Amplitude pelo menor lado e comprimento de onda pelo maior: as ondas têm a mesma forma
+        // em pé e deitado (antes, em pé, ficavam altas e pontudas).
+        val unit = minOf(width, h)
+        val k = (2 * PI * w.freq / maxOf(width, h)).toFloat()
         // Duas senoides somadas deixam o movimento orgânico (não repetitivo).
         return h * w.base + offset +
-            h * w.amp * sin(k * x + t * w.speed * 6f + w.phase) +
-            h * w.amp * 0.35f * sin(k * 2.3f * x - t * w.speed * 4f + w.phase * 2f)
+            unit * w.amp * sin(k * x + t * w.speed * 6f + w.phase) +
+            unit * w.amp * 0.35f * sin(k * 2.3f * x - t * w.speed * 4f + w.phase * 2f)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -137,7 +140,7 @@ class WavesView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
             // borda de baixo (espessura que "respira"), de volta
             for (i in xs.indices.reversed()) {
                 val x = xs[i]
-                val th = h * w.thick * (0.65f + 0.35f * sin(x / width * 5f + t * 0.5f + w.phase))
+                val th = minOf(width, h) * w.thick * (0.65f + 0.35f * sin(x / maxOf(width, h) * 5f + t * 0.5f + w.phase))
                 area.lineTo(x, y(w, x, width, t, th))
             }
             area.close()

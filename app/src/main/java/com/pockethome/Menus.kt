@@ -97,16 +97,18 @@ internal fun MainActivity.hiddenAppsDialog() {
     )
 }
 
-internal fun MainActivity.launcherMenu(focus: Int = 0) {
+internal fun MainActivity.launcherMenu(focus: Int = 1) {
     val hiddenCount = prefs.hidden.size
     val rows = buildList {
-        add(MenuSheet.Row(getString(R.string.customize), submenu = true, icon = R.drawable.ic_m_tune) { customizeMenu() })
-        add(MenuSheet.Row("Guia de controles", submenu = true, icon = R.drawable.ic_m_gamepad) { showGuide(firstRun = false) })
-        add(MenuSheet.Row(getString(R.string.choose_wallpaper), icon = R.drawable.ic_m_image) { pickWallpaper() })
-        if (prefs.wallpaperUri != null) add(MenuSheet.Row(getString(R.string.remove_wallpaper), icon = R.drawable.ic_m_image) { removeWallpaper() })
-        add(MenuSheet.Row(getString(R.string.hidden_apps), value = hiddenCount.takeIf { it > 0 }?.toString(), submenu = true,
-            icon = R.drawable.ic_m_eyeoff) { hiddenAppsDialog() })
+        add(MenuSheet.Row("Launcher", header = true))
+        add(MenuSheet.Row(getString(R.string.customize), value = prefs.currentTheme()?.label ?: "Personalizado",
+            submenu = true, icon = R.drawable.ic_m_tune) { customizeMenu() })
+        add(MenuSheet.Row(getString(R.string.hidden_apps), value = if (hiddenCount > 0) "$hiddenCount ocultos" else "Nenhum",
+            submenu = true, icon = R.drawable.ic_m_eyeoff) { hiddenAppsDialog() })
         add(MenuSheet.Row(getString(R.string.refresh), icon = R.drawable.ic_m_refresh) { AppRepository.invalidate(null); loadApps() })
+        add(MenuSheet.Row("Guia de controles", submenu = true, icon = R.drawable.ic_m_gamepad) { showGuide(firstRun = false) })
+
+        add(MenuSheet.Row("Sistema", header = true))
         add(MenuSheet.Row(getString(R.string.choose_home), icon = R.drawable.ic_m_home) {
             if (!startSafely(Intent(Settings.ACTION_HOME_SETTINGS))) startSafely(Intent(Settings.ACTION_SETTINGS))
         })
@@ -124,10 +126,38 @@ internal fun MainActivity.versionName(): String =
 
 internal fun MainActivity.onOff(b: Boolean) = if (b) "Ligado" else "Desligado"
 
-/** Personalização em seções. Opções liga/desliga mudam na hora; listas abrem um submenu. */
-internal fun MainActivity.customizeMenu(focus: Int = 1) {
+/** Grupos de Personalizar: cada um abre uma tela com as suas opções. */
+internal enum class CustomSection(val title: String, val icon: Int) {
+    THEME("Tema e cores", R.drawable.ic_m_palette),
+    BACKGROUND("Fundo", R.drawable.ic_m_waves),
+    ICONS("Ícones", R.drawable.ic_m_shape),
+    GRID("Grade", R.drawable.ic_m_grid),
+    TABS("Abas e ordem", R.drawable.ic_m_tabs),
+    CONTROLS("Controles e tela", R.drawable.ic_m_gamepad),
+}
+
+/** Personalizar: tela inicial com os grupos e um resumo do que está escolhido em cada um. */
+internal fun MainActivity.customizeMenu(focus: Int = 0) {
+    val colsLabel = { n: Int -> if (n == 0) "auto" else "$n" }
+    val shownTabs = Category.entries.count { it.name !in prefs.hiddenTabs && (tabCounts[it.name] ?: 0) > 0 }
+    fun summary(s: CustomSection) = when (s) {
+        CustomSection.THEME -> "${prefs.currentTheme()?.label ?: "Personalizado"} · ${prefs.accent.label}"
+        CustomSection.BACKGROUND -> (if (prefs.waves) "Ondas" else "Sem ondas") +
+            (if (prefs.wallpaperUri != null) " · papel de parede" else " · ${prefs.background.label}")
+        CustomSection.ICONS -> "${prefs.iconShape.label} · ${prefs.iconSize.label}"
+        CustomSection.GRID -> "Colunas ${colsLabel(prefs.columnsPortrait)} / ${colsLabel(prefs.columnsLandscape)} · ${prefs.spacing.label}"
+        CustomSection.TABS -> "$shownTabs abas · ${prefs.sort.label}"
+        CustomSection.CONTROLS -> "Confirmar com ${confirmLabel()}"
+    }
+    val rows = CustomSection.entries.map { sec ->
+        MenuSheet.Row(sec.title, value = summary(sec), submenu = true, icon = sec.icon) { customizeSection(sec) }
+    }
+    sheet.show(getString(R.string.customize), rows, focus = focus, grid = true, reopen = { customizeMenu(it) })
+}
+
+/** As opções de um grupo de Personalizar. */
+internal fun MainActivity.customizeSection(sec: CustomSection, focus: Int = 0) {
     val rows = mutableListOf<MenuSheet.Row>()
-    fun section(title: String) { rows += MenuSheet.Row(title, header = true) }
     fun toggleRow(text: String, icon: Int, get: () -> Boolean, set: (Boolean) -> Unit) {
         rows += MenuSheet.Row(text, toggle = get(), closeOnClick = false, icon = icon) { h ->
             set(!get()); applyAppearance(); h.setToggle(get())
@@ -144,52 +174,56 @@ internal fun MainActivity.customizeMenu(focus: Int = 1) {
     }
     val colsLabel = { n: Int -> if (n == 0) "Automático" else "$n" }
 
-    section("Aparência")
-    run {
-        val index = rows.size
-        val bg = prefs.background
-        rows += MenuSheet.Row("Tema", value = prefs.currentTheme()?.label ?: "Personalizado", submenu = true,
-            swatch = intArrayOf(bg.top, bg.bottom, prefs.accent.color)) { themesDialog(index) }
+    when (sec) {
+        CustomSection.THEME -> {
+            val bg = prefs.background
+            rows += MenuSheet.Row("Tema", value = prefs.currentTheme()?.label ?: "Personalizado", submenu = true, icon = R.drawable.ic_m_palette,
+                swatch = intArrayOf(bg.top, bg.bottom, prefs.accent.color)) { themesDialog(0) }
+            choiceRow("Cor de destaque", R.drawable.ic_m_palette, Prefs.Accent.entries, prefs.accent, { it.label },
+                swatch = { intArrayOf(it.color) }) { prefs.accent = it }
+            choiceRow("Cor do fundo", R.drawable.ic_m_image, Prefs.Background.entries, prefs.background, { it.label },
+                swatch = { intArrayOf(it.top, it.bottom) }) { prefs.background = it }
+            choiceRow("Fundo dinâmico", R.drawable.ic_m_glow, Prefs.Ambient.entries, prefs.ambient, { it.label }) { prefs.ambient = it }
+        }
+        CustomSection.BACKGROUND -> {
+            toggleRow("Ondas (estilo XMB)", R.drawable.ic_m_waves, { prefs.waves }) { prefs.waves = it }
+            choiceRow("Cor das ondas", R.drawable.ic_m_waves, Prefs.WaveColor.entries, prefs.waveColor, { it.label }) { prefs.waveColor = it }
+            rows += MenuSheet.Row(getString(R.string.choose_wallpaper), icon = R.drawable.ic_m_image) { pickWallpaper() }
+            if (prefs.wallpaperUri != null) {
+                rows += MenuSheet.Row(getString(R.string.remove_wallpaper), icon = R.drawable.ic_m_delete) { removeWallpaper() }
+                choiceRow("Escurecer papel de parede", R.drawable.ic_m_dim, Prefs.Dim.entries, prefs.dim, { it.label }) { prefs.dim = it }
+            }
+        }
+        CustomSection.ICONS -> {
+            choiceRow("Formato", R.drawable.ic_m_shape, Prefs.IconShape.entries, prefs.iconShape, { it.label }) {
+                prefs.iconShape = it; loadApps()
+            }
+            choiceRow("Tamanho", R.drawable.ic_m_grid, Prefs.IconSize.entries, prefs.iconSize, { it.label }) { prefs.iconSize = it }
+            toggleRow("Sombra", R.drawable.ic_m_shadow, { prefs.iconShadow }) { prefs.iconShadow = it; loadApps() }
+            toggleRow("Nomes dos apps", R.drawable.ic_m_label, { prefs.showLabels }) { prefs.showLabels = it }
+            choiceRow("Tamanho dos nomes", R.drawable.ic_m_textsize, Prefs.TextSize.entries, prefs.textSize, { it.label }) { prefs.textSize = it }
+        }
+        CustomSection.GRID -> {
+            choiceRow("Colunas (em pé)", R.drawable.ic_m_columns, listOf(0, 3, 4, 5, 6, 7), prefs.columnsPortrait, colsLabel) { prefs.columnsPortrait = it }
+            choiceRow("Colunas (deitado)", R.drawable.ic_m_columns, listOf(0, 5, 6, 7, 8, 9, 10, 11, 12), prefs.columnsLandscape, colsLabel) { prefs.columnsLandscape = it }
+            choiceRow("Espaço entre linhas", R.drawable.ic_m_spacing, Prefs.Spacing.entries, prefs.spacing, { it.label }) { prefs.spacing = it }
+        }
+        CustomSection.TABS -> {
+            val shown = Category.entries.count { it.name !in prefs.hiddenTabs && (tabCounts[it.name] ?: 0) > 0 }
+            rows += MenuSheet.Row("Abas (categorias)", value = "$shown visíveis", submenu = true, icon = R.drawable.ic_m_tabs) { tabsDialog(0) }
+            choiceRow("Ordenar apps", R.drawable.ic_m_sort, Prefs.Sort.entries, prefs.sort, { it.label }) { prefs.sort = it; refreshGrid(null) }
+            toggleRow("Fileira Continuar", R.drawable.ic_m_recent, { prefs.showContinue }) { prefs.showContinue = it; buildContinue() }
+        }
+        CustomSection.CONTROLS -> {
+            rows += MenuSheet.Row("Botão de confirmar", value = confirmLabel(), closeOnClick = false, icon = R.drawable.ic_m_gamepad) { h ->
+                prefs.confirmWithB = !prefs.confirmWithB; applyAppearance(); h.setValue(confirmLabel())
+            }
+            toggleRow("Dicas dos botões (deitado)", R.drawable.ic_m_hint, { prefs.showHints }) { prefs.showHints = it }
+            toggleRow("Tela cheia", R.drawable.ic_m_fullscreen, { prefs.fullscreen }) { prefs.fullscreen = it; applyFullscreen() }
+            toggleRow("Animações", R.drawable.ic_m_anim, { prefs.animations }) { prefs.animations = it }
+        }
     }
-    choiceRow("Cor de destaque", R.drawable.ic_m_palette, Prefs.Accent.entries, prefs.accent, { it.label },
-        swatch = { intArrayOf(it.color) }) { prefs.accent = it }
-    choiceRow("Fundo", R.drawable.ic_m_image, Prefs.Background.entries, prefs.background, { it.label },
-        swatch = { intArrayOf(it.top, it.bottom) }) { prefs.background = it }
-    choiceRow("Fundo dinâmico", R.drawable.ic_m_glow, Prefs.Ambient.entries, prefs.ambient, { it.label }) { prefs.ambient = it }
-    choiceRow("Formato dos ícones", R.drawable.ic_m_shape, Prefs.IconShape.entries, prefs.iconShape, { it.label }) {
-        prefs.iconShape = it; loadApps()
-    }
-    choiceRow("Escurecer papel de parede", R.drawable.ic_m_dim, Prefs.Dim.entries, prefs.dim, { it.label }) { prefs.dim = it }
-    toggleRow("Fundo animado (ondas)", R.drawable.ic_m_waves, { prefs.waves }) { prefs.waves = it }
-    choiceRow("Cor das ondas", R.drawable.ic_m_waves, Prefs.WaveColor.entries, prefs.waveColor, { it.label }) { prefs.waveColor = it }
-    toggleRow("Sombra nos ícones", R.drawable.ic_m_shadow, { prefs.iconShadow }) { prefs.iconShadow = it; loadApps() }
-    toggleRow("Animações", R.drawable.ic_m_anim, { prefs.animations }) { prefs.animations = it }
-
-    section("Grade")
-    choiceRow("Tamanho dos ícones", R.drawable.ic_m_grid, Prefs.IconSize.entries, prefs.iconSize, { it.label }) { prefs.iconSize = it }
-    choiceRow("Colunas (em pé)", R.drawable.ic_m_columns, listOf(0, 3, 4, 5, 6, 7), prefs.columnsPortrait, colsLabel) { prefs.columnsPortrait = it }
-    choiceRow("Colunas (deitado)", R.drawable.ic_m_columns, listOf(0, 5, 6, 7, 8, 9, 10, 11, 12), prefs.columnsLandscape, colsLabel) { prefs.columnsLandscape = it }
-    choiceRow("Espaço entre linhas", R.drawable.ic_m_spacing, Prefs.Spacing.entries, prefs.spacing, { it.label }) { prefs.spacing = it }
-    toggleRow("Nomes dos apps", R.drawable.ic_m_label, { prefs.showLabels }) { prefs.showLabels = it }
-    choiceRow("Tamanho dos nomes", R.drawable.ic_m_textsize, Prefs.TextSize.entries, prefs.textSize, { it.label }) { prefs.textSize = it }
-
-    section("Abas e ordem")
-    run {
-        val index = rows.size
-        val shown = Category.entries.count { it.name !in prefs.hiddenTabs && (tabCounts[it.name] ?: 0) > 0 }
-        rows += MenuSheet.Row("Abas (categorias)", value = "$shown visíveis", submenu = true, icon = R.drawable.ic_m_tabs) { tabsDialog(index) }
-    }
-    choiceRow("Ordenar apps", R.drawable.ic_m_sort, Prefs.Sort.entries, prefs.sort, { it.label }) { prefs.sort = it; refreshGrid(null) }
-    toggleRow("Fileira Continuar", R.drawable.ic_m_recent, { prefs.showContinue }) { prefs.showContinue = it; buildContinue() }
-
-    section("Controles e tela")
-    rows += MenuSheet.Row("Botão de confirmar", value = confirmLabel(), closeOnClick = false, icon = R.drawable.ic_m_gamepad) { h ->
-        prefs.confirmWithB = !prefs.confirmWithB; applyAppearance(); h.setValue(confirmLabel())
-    }
-    toggleRow("Dicas dos botões (tela deitada)", R.drawable.ic_m_hint, { prefs.showHints }) { prefs.showHints = it }
-    toggleRow("Tela cheia", R.drawable.ic_m_fullscreen, { prefs.fullscreen }) { prefs.fullscreen = it; applyFullscreen() }
-
-    sheet.show(getString(R.string.customize), rows, focus = focus, grid = true, reopen = { customizeMenu(it) })
+    sheet.show(sec.title, rows, focus = focus, grid = true, reopen = { customizeSection(sec, it) })
 }
 
 /** Temas prontos, com prévia do fundo e da cor de destaque. */

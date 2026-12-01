@@ -205,6 +205,9 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         val dialog = Dialog(activity, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar)
         dialog.setContentView(card)
         dialog.window?.apply {
+            // Sem a animação padrão de janela: ela deixava o menu anterior "fantasma" na tela
+            // por um instante ao ir de um menu para outro. A entrada é feita pelo próprio cartão.
+            setWindowAnimations(0)
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             setLayout(width, height)
             // Sem desfoque atrás: em alguns aparelhos ele deixa a abertura do menu lenta.
@@ -227,10 +230,12 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         }
         current = dialog
         Diag.menuOpen = true
-        // Surge com um leve zoom e transparência (só ao abrir um menu novo, não ao trocar de submenu rápido demais).
+        // Primeiro menu: surge com leve zoom. Entre menus (ir/voltar): só um esmaecer rápido.
         if (animate && prefs.animations) {
-            card.alpha = 0f; card.scaleX = 0.94f; card.scaleY = 0.94f
-            card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(170)
+            val firstLevel = backStack.isEmpty()
+            card.alpha = 0f
+            if (firstLevel) { card.scaleX = 0.95f; card.scaleY = 0.95f }
+            card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(if (firstLevel) 170 else 110)
                 .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).withLayer().start()
         }
         // Em tela cheia, abrir um menu fazia as barras do sistema reaparecerem.
@@ -373,7 +378,15 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         val iconView = ImageView(activity).apply {
             if (row.swatch != null) {
                 background = swatchDrawable(row.swatch)
-            } else row.icon?.let { setImageResource(it); alpha = 0.9f }
+            } else row.icon?.let {
+                setImageResource(it)
+                // Ícone num selo arredondado na cor de destaque (mais organizado que o ícone solto).
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(10).toFloat()
+                    setColor(Color.argb(0x2E, Color.red(accent), Color.green(accent), Color.blue(accent)))
+                }
+                setPadding(dp(6), dp(6), dp(6), dp(6))
+            }
             visibility = if (row.icon != null || row.swatch != null) View.VISIBLE else View.GONE
         }
         val checkView = ImageView(activity).apply {
@@ -400,7 +413,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         val top = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(iconView, LinearLayout.LayoutParams(dp(22), dp(22)))
+            addView(iconView, LinearLayout.LayoutParams(dp(32), dp(32)))
             addView(View(activity), LinearLayout.LayoutParams(0, 1, 1f))
             addView(checkView, LinearLayout.LayoutParams(dp(22), dp(22)))
             switch?.let { addView(it) }
@@ -446,11 +459,11 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         }
         fun tint(a: Int) = Color.argb(a, Color.red(accent), Color.green(accent), Color.blue(accent))
         return StateListDrawable().apply {
-            setEnterFadeDuration(80)
-            setExitFadeDuration(80)
+            setEnterFadeDuration(70)
+            setExitFadeDuration(0)
             addState(intArrayOf(android.R.attr.state_pressed), shape(tint(0x55), accent))
-            addState(intArrayOf(android.R.attr.state_focused), shape(tint(0x33), accent))
-            addState(intArrayOf(), shape(0x12FFFFFF, 0x0FFFFFFF))
+            addState(intArrayOf(android.R.attr.state_focused), shape(tint(0x2E), accent))
+            addState(intArrayOf(), shape(0x10FFFFFF, 0x14FFFFFF))
         }
     }
 
@@ -537,8 +550,8 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
             if (stroke) setStroke(dp(2), accent)
         }
         return StateListDrawable().apply {
-            setEnterFadeDuration(80)
-            setExitFadeDuration(80)
+            setEnterFadeDuration(70)
+            setExitFadeDuration(0)
             addState(intArrayOf(android.R.attr.state_pressed), shape(0x55, true))
             addState(intArrayOf(android.R.attr.state_focused), shape(0x2E, true))
             addState(intArrayOf(), ColorDrawable(Color.TRANSPARENT))
