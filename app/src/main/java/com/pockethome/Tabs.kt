@@ -195,8 +195,8 @@ internal fun MainActivity.moveTabIndicator(v: View?) {
 
 /** Teclas com o foco na barra de abas. */
 internal fun MainActivity.handleTabsKey(e: KeyEvent): Boolean {
-    val confirm = if (prefs.confirmWithB) KeyEvent.KEYCODE_BUTTON_B else KeyEvent.KEYCODE_BUTTON_A
-    val cancel = if (prefs.confirmWithB) KeyEvent.KEYCODE_BUTTON_A else KeyEvent.KEYCODE_BUTTON_B
+    val confirm = KeyEvent.KEYCODE_BUTTON_A
+    val cancel = KeyEvent.KEYCODE_BUTTON_B
     return when (e.keyCode) {
         KeyEvent.KEYCODE_DPAD_LEFT -> { onPress(e, repeat = true) { switchTab(-1, keepTabsFocus = true) }; true }
         KeyEvent.KEYCODE_DPAD_RIGHT -> { onPress(e, repeat = true) { switchTab(+1, keepTabsFocus = true) }; true }

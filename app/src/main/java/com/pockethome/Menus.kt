@@ -106,7 +106,7 @@ internal fun MainActivity.launcherMenu(focus: Int = 1) {
         add(MenuSheet.Row(getString(R.string.hidden_apps), value = if (hiddenCount > 0) "$hiddenCount ocultos" else "Nenhum",
             submenu = true, icon = R.drawable.ic_m_eyeoff) { hiddenAppsDialog() })
         add(MenuSheet.Row(getString(R.string.refresh), icon = R.drawable.ic_m_refresh) { AppRepository.invalidate(null); loadApps() })
-        add(MenuSheet.Row(getString(R.string.guide), submenu = true, icon = R.drawable.ic_m_gamepad) { showGuide(firstRun = false) })
+        add(MenuSheet.Row(getString(R.string.guide), submenu = true, icon = R.drawable.ic_m_gamepad) { showGuide() })
 
         add(MenuSheet.Row(getString(R.string.section_system), header = true))
         add(MenuSheet.Row(getString(R.string.choose_home), icon = R.drawable.ic_m_home) {
@@ -170,7 +170,11 @@ internal fun MainActivity.customizeMenu(focus: Int = 0) {
             else "Colunas: ${colsLabel(p)} em pé, ${colsLabel(l)} deitado"
         }
         CustomSection.TABS -> "$shownTabs abas · ${prefs.sort.label.lowercase()}"
-        CustomSection.CONTROLS -> "Confirmar com ${confirmLabel()}"
+        CustomSection.CONTROLS -> listOfNotNull(
+            if (prefs.fullscreen) "Tela cheia" else null,
+            if (prefs.showHints) "dicas" else "sem dicas",
+            if (prefs.animations) "animações" else "sem animações",
+        ).joinToString(" · ").replaceFirstChar { it.uppercase() }
     }
     val rows = CustomSection.entries.map { sec ->
         MenuSheet.Row(getString(sec.title), value = summary(sec), submenu = true, icon = sec.icon) { customizeSection(sec) }
@@ -273,9 +277,6 @@ internal fun MainActivity.customizeSection(sec: CustomSection, focus: Int = 0, r
                 value = "Últimos apps abertos, na aba Todos") { prefs.showContinue = it; buildContinue() }
         }
         CustomSection.CONTROLS -> {
-            rows += MenuSheet.Row("Botão de confirmar", value = confirmLabel(), closeOnClick = false, icon = R.drawable.ic_m_gamepad) { h ->
-                prefs.confirmWithB = !prefs.confirmWithB; applyAppearance(); h.setValue(confirmLabel())
-            }
             toggleRow("Dicas dos botões", R.drawable.ic_m_hint, { prefs.showHints },
                 value = "Rodapé com os botões (só deitado)") { prefs.showHints = it }
             toggleRow("Tela cheia", R.drawable.ic_m_fullscreen, { prefs.fullscreen },
@@ -295,7 +296,7 @@ private fun sectionSubtitle(sec: CustomSection) = when (sec) {
     CustomSection.ICONS -> "Só o Tamanho dos ícones muda o tamanho; as outras opções não mexem na grade"
     CustomSection.GRID -> "Colunas definem quantos ícones cabem por fileira; o espaço só afasta as fileiras"
     CustomSection.TABS -> "Quais categorias aparecem e em que ordem os apps ficam"
-    CustomSection.CONTROLS -> "Botões do controle e tela"
+    CustomSection.CONTROLS -> "Controle no padrão Xbox (XInput): A abre, B volta"
 }
 
 /** Temas prontos, com prévia do fundo e da cor de destaque. */
@@ -369,7 +370,6 @@ internal fun MainActivity.resetEverythingNow() {
     toast("PocketHome restaurado")
 }
 
-internal fun MainActivity.confirmLabel() = if (prefs.confirmWithB) "B (Nintendo)" else "A (Xbox)"
 
 internal fun <T> MainActivity.choose(
     title: String, options: List<T>, current: T, label: (T) -> String, index: Int,
@@ -392,8 +392,8 @@ internal fun <T> MainActivity.choose(
  * Guia de controles: aparece sozinho na primeira abertura e fica no menu principal.
  * Mostra como usar o launcher pelo controle e pelo toque.
  */
-internal fun MainActivity.showGuide(firstRun: Boolean) {
-    val c = if (prefs.confirmWithB) "B" else "A"
+internal fun MainActivity.showGuide() {
+    val c = "A"
     val tips = listOf(
         Triple(R.drawable.ic_m_open, "$c abre o app", "Toque também abre"),
         Triple(R.drawable.ic_m_info, "X mostra as opções", "Fixar, renomear, categoria… (ou segure o dedo)"),
@@ -404,13 +404,11 @@ internal fun MainActivity.showGuide(firstRun: Boolean) {
         Triple(R.drawable.ic_m_palette, "SELECT personaliza", "Temas, ícones, grade, fundo animado"),
         Triple(R.drawable.ic_m_recent, "Continuar", "Os últimos apps abertos ficam no topo de Todos"),
     )
-    val done = { prefs.guideSeen = true }
     sheet.show(
-        if (firstRun) "Bem-vindo ao PocketHome" else getString(R.string.guide),
+        getString(R.string.guide),
         tips.map { (icon, title, sub) -> MenuSheet.Row(title, value = sub, icon = icon, closeOnClick = false) },
         subtitle = "Um resumo rápido. Este guia fica em Menu → ${getString(R.string.guide)}.",
-        footer = MenuSheet.Row(if (firstRun) "Começar" else getString(R.string.close)) { done() },
-        onCancel = done,
+        footer = MenuSheet.Row(getString(R.string.close)) { sheet.back() },
         grid = true,
     )
 }

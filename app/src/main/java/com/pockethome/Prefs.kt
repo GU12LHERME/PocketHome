@@ -236,11 +236,6 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_STRICT, false)
         set(v) = sp.edit().putBoolean(KEY_STRICT, v).apply()
 
-    /** O guia de controles já foi mostrado (primeira abertura). */
-    var guideSeen: Boolean
-        get() = sp.getBoolean(KEY_GUIDE, false)
-        set(v) = sp.edit().putBoolean(KEY_GUIDE, v).apply()
-
     var watchdog: Boolean
         get() = sp.getBoolean(KEY_WATCHDOG, false)
         set(v) = sp.edit().putBoolean(KEY_WATCHDOG, v).apply()
@@ -248,11 +243,6 @@ class Prefs(context: Context) {
     var animations: Boolean
         get() = sp.getBoolean(KEY_ANIM, true)
         set(v) = sp.edit().putBoolean(KEY_ANIM, v).apply()
-
-    /** true = confirma com B (layout Nintendo); false = confirma com A (layout Xbox). */
-    var confirmWithB: Boolean
-        get() = sp.getBoolean(KEY_CONFIRM_B, false)
-        set(v) = sp.edit().putBoolean(KEY_CONFIRM_B, v).apply()
 
     var wallpaperUri: String?
         get() = sp.getString(KEY_WALLPAPER, null)
@@ -409,13 +399,13 @@ class Prefs(context: Context) {
         private const val KEY_HUD = "diag_hud"
         private const val KEY_STRICT = "diag_strict"
         private const val KEY_WATCHDOG = "diag_watchdog"
-        private const val KEY_GUIDE = "guide_seen"
         private const val KEY_FORCED_GAMES = "forced_games"
         private const val KEY_FORCED_APPS = "forced_apps"
         private const val KEY_TEXT_SIZE = "text_size"
         private const val KEY_COLS_PORTRAIT = "cols_portrait"
         private const val KEY_COLS_LANDSCAPE = "cols_landscape"
         private const val KEY_ANIM = "animations"
+        /** Antiga opção "confirmar com B" (removida): só apagada ao restaurar. */
         private const val KEY_CONFIRM_B = "confirm_b"
         private const val KEY_WALLPAPER = "wallpaper_uri"
         private const val KEY_PINNED = "pinned"

@@ -179,7 +179,6 @@ class MainActivity : Activity() {
             if (Diag.hasCrash) toast(getString(R.string.crashed_before))
         }, 1500)
         // Primeira abertura: guia de controles.
-        if (!prefs.guideSeen) main.postDelayed({ if (!isFinishing) showGuide(firstRun = true) }, 700)
     }
 
     override fun onResume() {
@@ -359,8 +358,8 @@ class MainActivity : Activity() {
             if (event.action == KeyEvent.ACTION_DOWN) grid.requestFocus()
             return true
         }
-        val confirm = if (prefs.confirmWithB) KeyEvent.KEYCODE_BUTTON_B else KeyEvent.KEYCODE_BUTTON_A
-        val cancel = if (prefs.confirmWithB) KeyEvent.KEYCODE_BUTTON_A else KeyEvent.KEYCODE_BUTTON_B
+        val confirm = KeyEvent.KEYCODE_BUTTON_A
+        val cancel = KeyEvent.KEYCODE_BUTTON_B
         val handled = when (event.keyCode) {
             confirm -> { onPress(event) {
                 val focus = currentFocus

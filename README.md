@@ -12,7 +12,7 @@ Launcher simples em grade para o **Retroid Pocket 6**, feito para ser usado só 
 | Botão | Ação |
 |---|---|
 | Direcional / analógico | Mover a seleção |
-| A (ou B no modo Nintendo) | Abrir o app |
+| A | Abrir o app (padrão Xbox / XInput; B volta) |
 | X ou Y (ou toque longo no app) | Opções do app: fixar, renomear, ocultar, informações, desinstalar |
 | START (ou tocar na engrenagem) | Menu: personalizar, apps ocultos, diagnóstico, configurações |
 | SELECT (ou segurar a engrenagem) | Personalizar |
@@ -37,7 +37,6 @@ Tudo pelo controle, em START → Personalizar (ou SELECT). Os menus são cartõe
 - Grade: colunas em pé e deitado (ou automático), espaço entre linhas, tamanho dos nomes
 - Mostrar/ocultar nomes e dicas dos botões
 - Animações liga/desliga
-- Botão de confirmar A (Xbox) ou B (Nintendo)
 - Por app: fixar no início, renomear, ocultar e escolher a categoria
 
 ## Abas e categorias

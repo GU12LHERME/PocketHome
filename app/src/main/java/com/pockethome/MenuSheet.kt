@@ -643,8 +643,8 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
      * se o botão também foi apertado com o menu aberto.
      */
     private fun handleKey(d: android.content.DialogInterface, keyCode: Int, event: KeyEvent): Boolean {
-        val confirm = if (prefs.confirmWithB) KeyEvent.KEYCODE_BUTTON_B else KeyEvent.KEYCODE_BUTTON_A
-        val back = if (prefs.confirmWithB) KeyEvent.KEYCODE_BUTTON_A else KeyEvent.KEYCODE_BUTTON_B
+        val confirm = KeyEvent.KEYCODE_BUTTON_A
+        val back = KeyEvent.KEYCODE_BUTTON_B
         val ours = keyCode == confirm || keyCode == back ||
             keyCode == KeyEvent.KEYCODE_BUTTON_START || keyCode == KeyEvent.KEYCODE_BUTTON_SELECT
         if (!ours) return false

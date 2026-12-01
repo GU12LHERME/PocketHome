@@ -153,7 +153,7 @@ internal fun MainActivity.selectorDrawable(accent: Int, style: Prefs.SelectStyle
 
 /** Dicas em "chips" pequenos no rodapé: botão colorido + ação. Também funcionam pelo toque. */
 internal fun MainActivity.buildHints(hints: LinearLayout) {
-    val confirm = if (prefs.confirmWithB) "B" else "A"
+    val confirm = "A"
     val chips = listOf<Triple<String, String, () -> Unit>>(
         Triple(confirm, "Abrir") {
             if (grid.selectedItemPosition < 0) { grid.requestFocusFromTouch(); select(0) } else launch(grid.selectedItemPosition)
