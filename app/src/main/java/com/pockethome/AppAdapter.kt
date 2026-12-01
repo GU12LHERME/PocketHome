@@ -7,39 +7,96 @@ import android.graphics.drawable.Drawable
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.AbsListView
 import android.widget.BaseAdapter
 import android.widget.ImageView
 import android.widget.TextView
 import java.text.Collator
+import java.util.concurrent.ConcurrentHashMap
 
-data class AppEntry(val label: String, val component: ComponentName, val icon: Drawable)
+/** Um app instalado. [originalLabel] é o nome do sistema; [label] pode ser o nome personalizado. */
+data class AppEntry(
+    val originalLabel: String,
+    val label: String,
+    val component: ComponentName,
+    val icon: Drawable,
+    val pinned: Boolean,
+)
 
 object AppRepository {
-    /** Lista todos os apps abríveis, em ordem alfabética, sem o próprio launcher. */
-    fun query(context: Context): List<AppEntry> {
+    // Cache de ícones e nomes: carregar ícone é a parte lenta, então só recarrega o que mudou.
+    private val iconCache = ConcurrentHashMap<String, Drawable>()
+    private val labelCache = ConcurrentHashMap<String, String>()
+
+    fun invalidate(packageName: String?) {
+        if (packageName == null) {
+            iconCache.clear(); labelCache.clear(); return
+        }
+        iconCache.keys.removeAll { it.startsWith("$packageName/") }
+        labelCache.keys.removeAll { it.startsWith("$packageName/") }
+    }
+
+    /** Todos os apps abríveis (inclui ocultos), sem o próprio launcher. */
+    fun queryAll(context: Context, prefs: Prefs): List<AppEntry> {
         val pm = context.packageManager
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val collator = Collator.getInstance().apply { strength = Collator.PRIMARY }
+        val pinned = prefs.pinned.toSet()
         return pm.queryIntentActivities(intent, 0)
             .asSequence()
             .filter { it.activityInfo.packageName != context.packageName }
-            .map {
-                val info = it.activityInfo
+            .map { ri ->
+                val info = ri.activityInfo
+                val component = ComponentName(info.packageName, info.name)
+                val key = component.flattenToString()
+                val original = labelCache.getOrPut(key) { ri.loadLabel(pm).toString().trim() }
                 AppEntry(
-                    label = it.loadLabel(pm).toString().trim(),
-                    component = ComponentName(info.packageName, info.name),
-                    icon = it.loadIcon(pm),
+                    originalLabel = original,
+                    label = prefs.customLabel(component) ?: original,
+                    component = component,
+                    icon = iconCache.getOrPut(key) { ri.loadIcon(pm) },
+                    pinned = key in pinned,
                 )
             }
             .distinctBy { it.component }
-            .sortedWith { a, b -> collator.compare(a.label, b.label) }
             .toList()
+    }
+
+    /** Lista para a grade: sem ocultos, fixados primeiro (na ordem em que foram fixados), resto pela ordenação escolhida. */
+    fun visible(all: List<AppEntry>, prefs: Prefs): List<AppEntry> {
+        val hidden = prefs.hidden
+        val pinOrder = prefs.pinned
+        val collator = Collator.getInstance().apply { strength = Collator.PRIMARY }
+        val shown = all.filter { it.component.flattenToString() !in hidden }
+        val pinned = shown.filter { it.pinned }.sortedBy { pinOrder.indexOf(it.component.flattenToString()) }
+        val alpha = Comparator<AppEntry> { a, b -> collator.compare(a.label, b.label) }
+        val rest = shown.filter { !it.pinned }.sortedWith(
+            when (prefs.sort) {
+                Prefs.Sort.ALPHA -> alpha
+                Prefs.Sort.MOST_USED -> compareByDescending<AppEntry> { prefs.launchCount(it.component) }.then(alpha)
+                Prefs.Sort.RECENT -> compareByDescending<AppEntry> { prefs.lastLaunch(it.component) }.then(alpha)
+            }
+        )
+        return pinned + rest
+    }
+
+    fun sortedByName(all: List<AppEntry>): List<AppEntry> {
+        val collator = Collator.getInstance().apply { strength = Collator.PRIMARY }
+        return all.sortedWith { a, b -> collator.compare(a.label, b.label) }
     }
 }
 
 class AppAdapter(context: Context) : BaseAdapter() {
     private val inflater = LayoutInflater.from(context)
+    private val density = context.resources.displayMetrics.density
     private var items: List<AppEntry> = emptyList()
+
+    var iconSizeDp = 64
+    var showLabels = true
+    var accent = 0
+    var animations = true
+    var selected = -1
+
+    val cellWidthPx: Int get() = ((iconSizeDp + 52) * density).toInt()
 
     fun submit(list: List<AppEntry>) {
         items = list
@@ -47,6 +104,7 @@ class AppAdapter(context: Context) : BaseAdapter() {
     }
 
     fun itemOrNull(pos: Int): AppEntry? = items.getOrNull(pos)
+    fun indexOf(component: ComponentName?) = items.indexOfFirst { it.component == component }
 
     override fun getCount() = items.size
     override fun getItem(pos: Int) = items[pos]
@@ -56,8 +114,33 @@ class AppAdapter(context: Context) : BaseAdapter() {
     override fun getView(pos: Int, convertView: View?, parent: ViewGroup): View {
         val view = convertView ?: inflater.inflate(R.layout.item_app, parent, false)
         val app = items[pos]
-        view.findViewById<ImageView>(R.id.icon).setImageDrawable(app.icon)
-        view.findViewById<TextView>(R.id.label).text = app.label
+        val sizePx = (iconSizeDp * density).toInt()
+
+        view.layoutParams = (view.layoutParams as? AbsListView.LayoutParams
+            ?: AbsListView.LayoutParams(cellWidthPx, ViewGroup.LayoutParams.WRAP_CONTENT))
+            .apply { width = cellWidthPx }
+
+        view.findViewById<ImageView>(R.id.icon).apply {
+            layoutParams = layoutParams.apply { width = sizePx; height = sizePx }
+            setImageDrawable(app.icon)
+        }
+        view.findViewById<TextView>(R.id.label).apply {
+            visibility = if (showLabels) View.VISIBLE else View.GONE
+            text = app.label
+        }
+        view.findViewById<View>(R.id.pin).apply {
+            visibility = if (app.pinned) View.VISIBLE else View.GONE
+            background.mutate().setTint(accent)
+        }
+        val scale = if (animations && pos == selected) SELECTED_SCALE else 1f
+        view.animate().cancel()
+        view.scaleX = scale
+        view.scaleY = scale
+        view.contentDescription = app.label
         return view
+    }
+
+    companion object {
+        const val SELECTED_SCALE = 1.08f
     }
 }

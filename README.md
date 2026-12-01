@@ -4,7 +4,8 @@ Launcher simples em grade para o **Retroid Pocket 6**, feito para ser usado só 
 
 - Grade com todos os apps instalados, em ordem alfabética
 - Navegação pelo direcional/analógico, sem precisar tocar na tela
-- Papel de parede próprio (qualquer imagem do aparelho)
+- Relógio, data e bateria no topo
+- Bastante personalização (veja abaixo)
 - Leve: Kotlin puro, sem bibliotecas extras
 
 ## Controles
@@ -12,11 +13,26 @@ Launcher simples em grade para o **Retroid Pocket 6**, feito para ser usado só 
 | Botão | Ação |
 |---|---|
 | Direcional / analógico | Mover a seleção |
-| A | Abrir o app |
-| X ou Y (ou toque longo) | Opções do app (abrir, informações) |
-| START | Menu do launcher (papel de parede, atualizar, configurações) |
+| A (ou B no modo Nintendo) | Abrir o app |
+| X ou Y (ou toque longo) | Opções do app: fixar, renomear, ocultar, informações, desinstalar |
+| START | Menu: personalizar, papel de parede, apps ocultos, configurações |
+| SELECT | Personalizar |
 | L1 / R1 | Pular uma tela de ícones |
-| B / Voltar | Não faz nada (você já está na tela inicial) |
+| L2 / R2 | Pular para a próxima/anterior letra |
+
+## Personalização
+
+Tudo pelo controle, em START → Personalizar (ou SELECT):
+
+- Tamanho dos ícones (pequeno a enorme)
+- Cor de destaque e fundo (inclui preto AMOLED)
+- Papel de parede próprio e quanto escurecer
+- Ordem dos apps: alfabética, mais usados ou recentes
+- Mostrar/ocultar nomes, relógio e bateria, dicas dos botões
+- Tela cheia (esconde as barras do Android)
+- Animações liga/desliga
+- Botão de confirmar A (Xbox) ou B (Nintendo)
+- Por app: fixar no início, renomear e ocultar
 
 ## Instalar e definir como padrão
 

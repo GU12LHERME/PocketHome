@@ -2,7 +2,14 @@
 <resources>
     <string name="app_name">PocketHome</string>
     <string name="open">Abrir</string>
+    <string name="pin">Fixar no início</string>
+    <string name="unpin">Desafixar</string>
+    <string name="rename">Renomear</string>
+    <string name="hide">Ocultar</string>
     <string name="app_info">Informações do app</string>
+    <string name="uninstall">Desinstalar</string>
+    <string name="customize">Personalizar</string>
+    <string name="hidden_apps">Apps ocultos</string>
     <string name="choose_wallpaper">Escolher papel de parede</string>
     <string name="remove_wallpaper">Remover papel de parede</string>
     <string name="refresh">Atualizar lista de apps</string>
@@ -11,6 +18,12 @@
     <string name="no_picker">Nenhum seletor de imagens disponível</string>
     <string name="wallpaper_error">Não foi possível carregar o papel de parede</string>
     <string name="cant_open">Não foi possível abrir %1$s</string>
-    <string name="loading_empty">Nenhum app encontrado</string>
-    <string name="hint">A abrir · X opções · START menu · L1/R1 pular</string>
+    <string name="loading_empty">Nenhum app para mostrar</string>
+    <string name="rename_hint">Deixe vazio para o nome original</string>
+    <string name="save">Salvar</string>
+    <string name="cancel">Cancelar</string>
+    <string name="done">Concluir</string>
+    <string name="hidden_title">Marque os apps que devem ficar ocultos</string>
+    <string name="reset">Restaurar aparência padrão</string>
+    <string name="hide_toast">%1$s ocultado. Reexiba em START → Apps ocultos</string>
 </resources>

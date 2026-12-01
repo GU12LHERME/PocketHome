@@ -1,0 +1,165 @@
+package com.pockethome
+
+import android.content.ComponentName
+import android.content.Context
+import android.graphics.Color
+
+/** Todas as configurações do launcher, guardadas em SharedPreferences. */
+class Prefs(context: Context) {
+    private val sp = context.getSharedPreferences("pockethome", Context.MODE_PRIVATE)
+
+    // ------------------------------------------------------------ Opções fixas
+
+    enum class IconSize(val label: String, val dp: Int) {
+        SMALL("Pequeno", 48), MEDIUM("Médio", 64), LARGE("Grande", 80), HUGE("Enorme", 96)
+    }
+
+    enum class Accent(val label: String, val color: Int) {
+        BLUE("Azul", 0xFF4FC3F7.toInt()),
+        GREEN("Verde", 0xFF66BB6A.toInt()),
+        PURPLE("Roxo", 0xFFB388FF.toInt()),
+        PINK("Rosa", 0xFFFF6E9C.toInt()),
+        ORANGE("Laranja", 0xFFFFA726.toInt()),
+        RED("Vermelho", 0xFFEF5350.toInt()),
+        WHITE("Branco", Color.WHITE),
+    }
+
+    enum class Background(val label: String, val top: Int, val bottom: Int) {
+        GRAPHITE("Grafite", 0xFF15191F.toInt(), 0xFF0C0E12.toInt()),
+        BLACK("Preto (AMOLED)", Color.BLACK, Color.BLACK),
+        NIGHT("Azul-noite", 0xFF13233A.toInt(), 0xFF070D16.toInt()),
+        PURPLE("Roxo escuro", 0xFF2A1740.toInt(), 0xFF0D0716.toInt()),
+        GREEN("Verde escuro", 0xFF0F2A22.toInt(), 0xFF06120E.toInt()),
+    }
+
+    enum class Sort(val label: String) {
+        ALPHA("Ordem alfabética"), MOST_USED("Mais usados"), RECENT("Usados recentemente")
+    }
+
+    enum class Dim(val label: String, val alpha: Int) {
+        NONE("Nenhum", 0), LOW("Leve", 64), MEDIUM("Médio", 120), HIGH("Forte", 180)
+    }
+
+    // ------------------------------------------------------------ Aparência
+
+    var iconSize: IconSize
+        get() = enumOr(KEY_ICON_SIZE, IconSize.MEDIUM)
+        set(v) = putEnum(KEY_ICON_SIZE, v)
+
+    var accent: Accent
+        get() = enumOr(KEY_ACCENT, Accent.BLUE)
+        set(v) = putEnum(KEY_ACCENT, v)
+
+    var background: Background
+        get() = enumOr(KEY_BACKGROUND, Background.GRAPHITE)
+        set(v) = putEnum(KEY_BACKGROUND, v)
+
+    var dim: Dim
+        get() = enumOr(KEY_DIM, Dim.LOW)
+        set(v) = putEnum(KEY_DIM, v)
+
+    var sort: Sort
+        get() = enumOr(KEY_SORT, Sort.ALPHA)
+        set(v) = putEnum(KEY_SORT, v)
+
+    var showLabels: Boolean
+        get() = sp.getBoolean(KEY_LABELS, true)
+        set(v) = sp.edit().putBoolean(KEY_LABELS, v).apply()
+
+    var showClock: Boolean
+        get() = sp.getBoolean(KEY_CLOCK, true)
+        set(v) = sp.edit().putBoolean(KEY_CLOCK, v).apply()
+
+    var showHints: Boolean
+        get() = sp.getBoolean(KEY_HINTS, true)
+        set(v) = sp.edit().putBoolean(KEY_HINTS, v).apply()
+
+    var fullscreen: Boolean
+        get() = sp.getBoolean(KEY_FULLSCREEN, false)
+        set(v) = sp.edit().putBoolean(KEY_FULLSCREEN, v).apply()
+
+    var animations: Boolean
+        get() = sp.getBoolean(KEY_ANIM, true)
+        set(v) = sp.edit().putBoolean(KEY_ANIM, v).apply()
+
+    /** true = confirma com B (layout Nintendo); false = confirma com A (layout Xbox). */
+    var confirmWithB: Boolean
+        get() = sp.getBoolean(KEY_CONFIRM_B, false)
+        set(v) = sp.edit().putBoolean(KEY_CONFIRM_B, v).apply()
+
+    var wallpaperUri: String?
+        get() = sp.getString(KEY_WALLPAPER, null)
+        set(v) = sp.edit().apply { if (v == null) remove(KEY_WALLPAPER) else putString(KEY_WALLPAPER, v) }.apply()
+
+    // ------------------------------------------------------------ Apps
+
+    var pinned: List<String>
+        get() = sp.getString(KEY_PINNED, "").orEmpty().split('\n').filter { it.isNotBlank() }
+        set(v) = sp.edit().putString(KEY_PINNED, v.joinToString("\n")).apply()
+
+    var hidden: Set<String>
+        get() = sp.getStringSet(KEY_HIDDEN, emptySet())!!.toSet()
+        set(v) = sp.edit().putStringSet(KEY_HIDDEN, v).apply()
+
+    fun isPinned(c: ComponentName) = c.flattenToString() in pinned
+
+    fun togglePin(c: ComponentName) {
+        val key = c.flattenToString()
+        pinned = if (key in pinned) pinned - key else pinned + key
+    }
+
+    fun hide(c: ComponentName) {
+        hidden = hidden + c.flattenToString()
+        pinned = pinned - c.flattenToString()
+    }
+
+    fun customLabel(c: ComponentName): String? = sp.getString("label:" + c.flattenToString(), null)
+
+    fun setCustomLabel(c: ComponentName, label: String?) {
+        val key = "label:" + c.flattenToString()
+        sp.edit().apply { if (label.isNullOrBlank()) remove(key) else putString(key, label.trim()) }.apply()
+    }
+
+    fun launchCount(c: ComponentName) = sp.getInt("count:" + c.flattenToString(), 0)
+    fun lastLaunch(c: ComponentName) = sp.getLong("last:" + c.flattenToString(), 0L)
+
+    fun recordLaunch(c: ComponentName) {
+        val k = c.flattenToString()
+        sp.edit()
+            .putInt("count:$k", launchCount(c) + 1)
+            .putLong("last:$k", System.currentTimeMillis())
+            .apply()
+    }
+
+    /** Volta toda a aparência ao padrão (mantém fixados, ocultos, nomes e papel de parede). */
+    fun resetAppearance() {
+        sp.edit().apply {
+            listOf(KEY_ICON_SIZE, KEY_ACCENT, KEY_BACKGROUND, KEY_DIM, KEY_SORT, KEY_LABELS,
+                KEY_CLOCK, KEY_HINTS, KEY_FULLSCREEN, KEY_ANIM, KEY_CONFIRM_B).forEach(::remove)
+        }.apply()
+    }
+
+    // ------------------------------------------------------------ Util
+
+    private inline fun <reified T : Enum<T>> enumOr(key: String, def: T): T =
+        sp.getString(key, null)?.let { name -> enumValues<T>().firstOrNull { it.name == name } } ?: def
+
+    private fun putEnum(key: String, v: Enum<*>) = sp.edit().putString(key, v.name).apply()
+
+    companion object {
+        private const val KEY_ICON_SIZE = "icon_size"
+        private const val KEY_ACCENT = "accent"
+        private const val KEY_BACKGROUND = "background"
+        private const val KEY_DIM = "dim"
+        private const val KEY_SORT = "sort"
+        private const val KEY_LABELS = "show_labels"
+        private const val KEY_CLOCK = "show_clock"
+        private const val KEY_HINTS = "show_hints"
+        private const val KEY_FULLSCREEN = "fullscreen"
+        private const val KEY_ANIM = "animations"
+        private const val KEY_CONFIRM_B = "confirm_b"
+        private const val KEY_WALLPAPER = "wallpaper_uri"
+        private const val KEY_PINNED = "pinned"
+        private const val KEY_HIDDEN = "hidden"
+    }
+}
