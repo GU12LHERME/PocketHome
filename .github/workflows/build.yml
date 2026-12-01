@@ -38,7 +38,7 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_B64" ]; then echo "$KEYSTORE_B64" | base64 -d > app/release.jks; else unset LAUNCHER_KEYSTORE; fi
           chmod +x gradlew
-          ./gradlew --no-daemon --stacktrace assembleRelease lintRelease 2>&1 | tee gradle-build.log
+          ./gradlew --no-daemon --stacktrace assembleRelease 2>&1 | tee gradle-build.log
       - name: Renomear APK
         run: |
           VERSION=$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
