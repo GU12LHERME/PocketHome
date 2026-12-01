@@ -256,10 +256,10 @@ class Prefs(context: Context) {
     val legacyForcedApps: Set<String> get() = sp.getStringSet(KEY_FORCED_APPS, emptySet())!!.toSet()
 
     /** Grava as correções antigas como categoria (sem sobrescrever escolhas novas) e as apaga. */
-    fun finishLegacyMigration(converted: Map<ComponentName, Category>) {
+    fun finishLegacyMigration(converted: Map<String, Category>) {
         sp.edit().apply {
-            for ((c, cat) in converted) {
-                val k = "cat:" + c.flattenToString()
+            for ((component, cat) in converted) {
+                val k = "cat:$component"
                 if (!sp.contains(k)) putString(k, cat.name)
             }
             remove(KEY_FORCED_GAMES)

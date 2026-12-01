@@ -79,7 +79,7 @@ object AppRepository {
         // Correções "jogo/app" da v1.5: aplicadas uma última vez e convertidas em categoria (abaixo).
         val forcedGames = prefs.legacyForcedGames
         val forcedApps = prefs.legacyForcedApps
-        val migrated = ConcurrentHashMap<ComponentName, Category>()
+        val migrated = ConcurrentHashMap<String, Category>()
         val dir = File(context.cacheDir, "icons").apply { mkdirs() }
         val usedFiles = HashSet<String>()
 
@@ -138,7 +138,7 @@ object AppRepository {
                     key in forcedApps && (auto == Category.GAMES || auto == Category.EMULATORS) -> Category.OTHER
                     else -> null
                 }
-                if (legacy != null) migrated[component] = legacy
+                if (legacy != null) migrated[key] = legacy
                 AppEntry(
                     originalLabel = original,
                     label = prefs.customLabel(component) ?: original,
