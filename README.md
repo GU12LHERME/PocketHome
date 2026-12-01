@@ -28,7 +28,7 @@ Tudo pelo controle, em START → Personalizar (ou SELECT). Os menus são cartõe
 
 - Formato dos ícones: original, quadrado arredondado, squircle ou círculo; sombra nos ícones
 - Fundo animado com ondas estilo XMB (PS3/PSP), 30 fps (ou 60 fps, mais suave), sempre no ritmo da tela; pausa fora da tela e na economia de bateria
-- Fundo dinâmico: brilho na cor do app selecionado ou do papel de parede
+- Brilho no fundo: na cor do app selecionado ou do papel de parede
 - Fileira "Continuar" com os últimos apps abertos (aba Todos)
 - Tamanho dos ícones (pequeno a enorme)
 - 12 cores de destaque e 11 fundos (inclui preto AMOLED), com prévia

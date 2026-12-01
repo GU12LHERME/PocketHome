@@ -17,6 +17,7 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -144,10 +145,12 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         }
 
         private var closing = false
+        /** Cartão do menu mostrado agora (a janela ocupa a tela; o cartão fica no centro dela). */
+        var card: View? = null
 
         /** Fechar também tem animação: o cartão encolhe e some (o inverso de abrir). */
         override fun dismiss() {
-            val card = (window?.decorView?.findViewById<ViewGroup>(android.R.id.content))?.getChildAt(0)
+            val card = card
             if (closing || card == null || !isShowing || !prefs.animations ||
                 activity.isFinishing || activity.isDestroyed) { super.dismiss(); return }
             closing = true
@@ -187,6 +190,8 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         animate: Boolean = true,
         /** Como refazer este menu (com o foco num item) ao voltar para ele; sem isso, reaproveita o mesmo. */
         reopen: ((Int) -> Unit)? = null,
+        /** Atualiza o menu atual no lugar (ex.: uma opção mostrou/escondeu outras): não cria "voltar". */
+        replace: Boolean = false,
     ): Dialog {
         val metrics = activity.resources.displayMetrics
         val width = if (grid) minOf(metrics.widthPixels - dp(48), dp(700)) else minOf(metrics.widthPixels - dp(48), dp(440))
@@ -234,7 +239,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         val reuse = current?.takeIf { it.isShowing && !activity.isFinishing && !activity.isDestroyed }
         if (reuse == null) closeDialog()
         pressedHere.clear()
-        if (!backing) (navFrom ?: pendingNav)?.let { backStack.addLast(it) }
+        if (!backing && !replace) (navFrom ?: pendingNav)?.let { backStack.addLast(it) }
         navFrom = null
         pendingNav = null
         shownThisAction = true
@@ -242,7 +247,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         shown = now
         shownViews = rowViews
         reopenCurrent = reopen ?: { f -> reshow(now, f) }
-        val dialog = reuse ?: SheetDialog()
+        val dialog = (reuse ?: SheetDialog()) as SheetDialog
         if (reuse != null) {
             // Vindo de um campo de texto (renomear), o teclado não deve ficar aberto.
             reuse.window?.let { w ->
@@ -251,13 +256,23 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
                 w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_UNSPECIFIED)
             }
         }
-        dialog.setContentView(card)
+        // A janela ocupa a tela toda e o cartão fica sempre no centro dela. Antes a janela tinha
+        // o tamanho do menu e mudava a cada troca: o menu novo parecia vir de outra direção.
+        card.isClickable = true // toque no cartão (fora das opções) não fecha o menu
+        card.focusable = View.NOT_FOCUSABLE
+        val host = FrameLayout(activity).apply {
+            focusable = View.NOT_FOCUSABLE
+            setOnClickListener { dialog.cancel() } // tocar fora do cartão: volta / fecha
+            addView(card, FrameLayout.LayoutParams(width, height, Gravity.CENTER))
+        }
+        dialog.card = card
+        dialog.setContentView(host)
         dialog.window?.apply {
             // Sem a animação padrão de janela: ela deixava o menu anterior "fantasma" na tela
             // por um instante ao ir de um menu para outro. A entrada é feita pelo próprio cartão.
             setWindowAnimations(0)
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            setLayout(width, height)
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             // Sem desfoque atrás: em alguns aparelhos ele deixa a abertura do menu lenta.
             setDimAmount(0.65f)
         }
@@ -283,7 +298,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         // Animação padrão de todo menu: zoom de 92% a 100%. Abrindo do zero, também surge do
         // transparente; trocando de menu (ir/voltar) o cartão não fica transparente, para a tela
         // não escurecer no meio da troca.
-        if (animate && prefs.animations) {
+        if (animate && !replace && prefs.animations) {
             card.scaleX = ZOOM_FROM; card.scaleY = ZOOM_FROM
             if (reuse == null) card.alpha = 0f
             card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(OPEN_MS)
@@ -342,7 +357,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
             extra = box,
         )
         field.setOnEditorActionListener { _, _, _ -> dismiss(); save(); true }
-        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     }
 
     /** Texto longo rolável (registro de eventos, relatório), com ações embaixo. */
