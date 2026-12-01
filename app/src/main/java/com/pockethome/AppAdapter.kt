@@ -230,6 +230,8 @@ class AppAdapter(context: Context) : BaseAdapter() {
     var accent = 0
     var animations = true
     var selected = -1
+    /** A grade está com o foco? Sem foco (ex.: na fileira Continuar) nada fica destacado nela. */
+    var highlightActive = true
     /** Antes da primeira carga mostra formas cinza no lugar dos ícones. */
     var placeholders = 0
 
@@ -281,6 +283,8 @@ class AppAdapter(context: Context) : BaseAdapter() {
         val icon: ImageView = view.findViewById(R.id.icon)
         val label: TextView = view.findViewById(R.id.label)
         val pin: View = view.findViewById(R.id.pin)
+        /** Moldura do ícone: é ela que cresce na seleção (o nome fica do mesmo tamanho). */
+        val iconBox: View = icon.parent as View
         var boundIconPx = -1
         var boundTextSp = -1f
         var boundShadow: Boolean? = null
@@ -353,17 +357,20 @@ class AppAdapter(context: Context) : BaseAdapter() {
         if (app.pinned) h.pin.background.mutate().setTint(accent)
 
         // Nome do selecionado em branco puro; os outros um pouco mais suaves (cor não muda o texto pré-calculado).
-        h.label.setTextColor(if (pos == selected) 0xFFFFFFFF.toInt() else 0xD9FFFFFF.toInt())
-        val scale = if (animations && pos == selected) SELECTED_SCALE else 1f
-        if (view.scaleX != scale) {
-            view.animate().cancel()
-            view.scaleX = scale
-            view.scaleY = scale
+        val on = pos == selected && highlightActive
+        h.label.setTextColor(if (on) 0xFFFFFFFF.toInt() else 0xD9FFFFFF.toInt())
+        // Só o ícone cresce: antes a célula inteira crescia e o nome passava da borda do cartão.
+        val scale = if (animations && on) SELECTED_SCALE else 1f
+        if (view.scaleX != 1f) { view.animate().cancel(); view.scaleX = 1f; view.scaleY = 1f }
+        if (h.iconBox.scaleX != scale) {
+            h.iconBox.animate().cancel()
+            h.iconBox.scaleX = scale
+            h.iconBox.scaleY = scale
         }
         return view
     }
 
     companion object {
-        const val SELECTED_SCALE = 1.08f
+        const val SELECTED_SCALE = 1.1f
     }
 }

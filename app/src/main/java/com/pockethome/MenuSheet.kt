@@ -7,6 +7,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
+import android.os.Build
 import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
@@ -131,6 +132,11 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         }
         current = dialog
         Diag.menuOpen = true
+        // Em tela cheia, abrir um menu fazia as barras do sistema reaparecerem.
+        if (prefs.fullscreen && Build.VERSION.SDK_INT >= 30) dialog.window?.insetsController?.let { c ->
+            c.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            c.hide(android.view.WindowInsets.Type.systemBars())
+        }
 
         // Foca a linha pedida (ou a próxima clicável, se for um título de seção).
         val target = (focus.coerceAtLeast(0) until rowViews.size).firstOrNull { !rows[it].header }

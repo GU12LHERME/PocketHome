@@ -97,6 +97,13 @@ class MainActivity : Activity() {
         grid.setOnItemLongClickListener { _, _, pos, _ -> appMenu(pos); true }
         // Colunas e ícones são decididos na medição da grade, já com a largura nova (ver AutoGridView).
         grid.onSpec = { width, height, portrait -> applyGridSpec(width, height, portrait) }
+        // Foco saiu da grade (ex.: subiu para a fileira Continuar): tira o destaque dela,
+        // para não parecer que há dois itens selecionados. Voltou: destaca de novo.
+        grid.setOnFocusChangeListener { _, has ->
+            adapter.highlightActive = has
+            setHighlighted(grid.selectedItemPosition, has)
+            if (has) applyAmbient()
+        }
         grid.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) = highlight(pos)
             override fun onNothingSelected(parent: AdapterView<*>?) = highlight(-1)
@@ -497,7 +504,9 @@ class MainActivity : Activity() {
     private fun buildHints(hints: LinearLayout) {
         val confirm = if (prefs.confirmWithB) "B" else "A"
         val chips = listOf<Triple<String, String, () -> Unit>>(
-            Triple(confirm, "Abrir") { launch(grid.selectedItemPosition) },
+            Triple(confirm, "Abrir") {
+                if (grid.selectedItemPosition < 0) { grid.requestFocusFromTouch(); select(0) } else launch(grid.selectedItemPosition)
+            },
             Triple("X", "Opções") { appMenu(grid.selectedItemPosition) },
             Triple("L1/R1", "Abas") { switchTab(+1) },
             Triple("START", "Menu") { launcherMenu() },
@@ -652,13 +661,21 @@ class MainActivity : Activity() {
     private fun highlight(pos: Int) {
         val old = adapter.selected
         adapter.selected = pos
-        grid.getChildAt(old - grid.firstVisiblePosition)?.findViewById<TextView>(R.id.label)?.setTextColor(0xD9FFFFFF.toInt())
-        grid.getChildAt(pos - grid.firstVisiblePosition)?.findViewById<TextView>(R.id.label)?.setTextColor(Color.WHITE)
-        adapter.itemOrNull(pos)?.let { if (prefs.ambient == Prefs.Ambient.APP) setAmbient(it.color) }
-        if (!prefs.animations) return
-        grid.getChildAt(old - grid.firstVisiblePosition)?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(120)?.start()
-        grid.getChildAt(pos - grid.firstVisiblePosition)?.animate()
-            ?.scaleX(AppAdapter.SELECTED_SCALE)?.scaleY(AppAdapter.SELECTED_SCALE)?.setDuration(120)?.start()
+        setHighlighted(old, false)
+        if (adapter.highlightActive) {
+            setHighlighted(pos, true)
+            adapter.itemOrNull(pos)?.let { if (prefs.ambient == Prefs.Ambient.APP) setAmbient(it.color) }
+        }
+    }
+
+    /** Liga/desliga o destaque (nome branco + ícone maior) de uma célula visível. */
+    private fun setHighlighted(pos: Int, on: Boolean) {
+        val cell = grid.getChildAt(pos - grid.firstVisiblePosition) ?: return
+        cell.findViewById<TextView>(R.id.label)?.setTextColor(if (on) Color.WHITE else 0xD9FFFFFF.toInt())
+        val box = cell.findViewById<View>(R.id.icon)?.parent as? View ?: return
+        val scale = if (on && prefs.animations) AppAdapter.SELECTED_SCALE else 1f
+        if (prefs.animations) box.animate().scaleX(scale).scaleY(scale).setDuration(120).start()
+        else { box.scaleX = scale; box.scaleY = scale }
     }
 
     // ================================================================ Fundo dinâmico

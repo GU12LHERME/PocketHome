@@ -37,6 +37,9 @@ object Categorizer {
         "mupen64", "melonds", "drastic", "redream", "flycast", "vita3k", "winlator", "gamehub", "mobox",
         "daijishou", "es_de", "mgba", "lemuroid", "pizzaboy", "dbtecno", "snes9x", "mame4droid", "scummvm",
         "ryujinx", "cemu", "xemu", "rpcs3", "explusalpha", "fastemulator", "dsemu", "emulator", "beacon.launcher",
+        "armsx2", "pcsx2", "purei", "yabasanshiro", "reicast", "openbor", "swanstation", "mednafen", "fceux",
+        "nostalgiaemulators", "johnemulators", "suyu", "sumi", "uzuy", "kenji", "mandarine", "panda3ds",
+        "box64", "exagear", "ludashi", "pegasus_frontend", "pegasus.frontend", "retroidlauncher",
     )
 
     private val GOV = listOf(
