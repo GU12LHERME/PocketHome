@@ -36,6 +36,14 @@ class Prefs(context: Context) {
         ALPHA("Ordem alfabética"), MOST_USED("Mais usados"), RECENT("Usados recentemente")
     }
 
+    enum class Spacing(val label: String, val dp: Int) {
+        COMPACT("Compacto", 2), NORMAL("Normal", 14), WIDE("Amplo", 30)
+    }
+
+    enum class TextSize(val label: String, val sp: Float) {
+        SMALL("Pequeno", 11f), MEDIUM("Médio", 13f), LARGE("Grande", 15f)
+    }
+
     enum class Dim(val label: String, val alpha: Int) {
         NONE("Nenhum", 0), LOW("Leve", 64), MEDIUM("Médio", 120), HIGH("Forte", 180)
     }
@@ -66,17 +74,26 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_LABELS, true)
         set(v) = sp.edit().putBoolean(KEY_LABELS, v).apply()
 
-    var showClock: Boolean
-        get() = sp.getBoolean(KEY_CLOCK, true)
-        set(v) = sp.edit().putBoolean(KEY_CLOCK, v).apply()
-
     var showHints: Boolean
         get() = sp.getBoolean(KEY_HINTS, true)
         set(v) = sp.edit().putBoolean(KEY_HINTS, v).apply()
 
-    var fullscreen: Boolean
-        get() = sp.getBoolean(KEY_FULLSCREEN, false)
-        set(v) = sp.edit().putBoolean(KEY_FULLSCREEN, v).apply()
+    var spacing: Spacing
+        get() = enumOr(KEY_SPACING, Spacing.NORMAL)
+        set(v) = putEnum(KEY_SPACING, v)
+
+    var textSize: TextSize
+        get() = enumOr(KEY_TEXT_SIZE, TextSize.MEDIUM)
+        set(v) = putEnum(KEY_TEXT_SIZE, v)
+
+    /** Colunas da grade com a tela em pé / deitada. 0 = automático. */
+    var columnsPortrait: Int
+        get() = sp.getInt(KEY_COLS_PORTRAIT, 0)
+        set(v) = sp.edit().putInt(KEY_COLS_PORTRAIT, v).apply()
+
+    var columnsLandscape: Int
+        get() = sp.getInt(KEY_COLS_LANDSCAPE, 0)
+        set(v) = sp.edit().putInt(KEY_COLS_LANDSCAPE, v).apply()
 
     var animations: Boolean
         get() = sp.getBoolean(KEY_ANIM, true)
@@ -147,8 +164,9 @@ class Prefs(context: Context) {
     /** Volta toda a aparência ao padrão (mantém fixados, ocultos, nomes e papel de parede). */
     fun resetAppearance() {
         sp.edit().apply {
-            listOf(KEY_ICON_SIZE, KEY_ACCENT, KEY_BACKGROUND, KEY_DIM, KEY_SORT, KEY_LABELS,
-                KEY_CLOCK, KEY_HINTS, KEY_FULLSCREEN, KEY_ANIM, KEY_CONFIRM_B).forEach(::remove)
+            listOf(KEY_ICON_SIZE, KEY_ACCENT, KEY_BACKGROUND, KEY_DIM, KEY_SORT, KEY_LABELS, KEY_HINTS,
+                KEY_ANIM, KEY_CONFIRM_B, KEY_SPACING, KEY_TEXT_SIZE, KEY_COLS_PORTRAIT, KEY_COLS_LANDSCAPE,
+            ).forEach(::remove)
         }.apply()
     }
 
@@ -166,9 +184,11 @@ class Prefs(context: Context) {
         private const val KEY_DIM = "dim"
         private const val KEY_SORT = "sort"
         private const val KEY_LABELS = "show_labels"
-        private const val KEY_CLOCK = "show_clock"
         private const val KEY_HINTS = "show_hints"
-        private const val KEY_FULLSCREEN = "fullscreen"
+        private const val KEY_SPACING = "spacing"
+        private const val KEY_TEXT_SIZE = "text_size"
+        private const val KEY_COLS_PORTRAIT = "cols_portrait"
+        private const val KEY_COLS_LANDSCAPE = "cols_landscape"
         private const val KEY_ANIM = "animations"
         private const val KEY_CONFIRM_B = "confirm_b"
         private const val KEY_WALLPAPER = "wallpaper_uri"

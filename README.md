@@ -4,7 +4,6 @@ Launcher simples em grade para o **Retroid Pocket 6**, feito para ser usado só 
 
 - Grade com todos os apps instalados, em ordem alfabética
 - Navegação pelo direcional/analógico, sem precisar tocar na tela
-- Relógio, data e bateria no topo
 - Bastante personalização (veja abaixo)
 - Leve: Kotlin puro, sem bibliotecas extras
 
@@ -28,8 +27,8 @@ Tudo pelo controle, em START → Personalizar (ou SELECT):
 - Cor de destaque e fundo (inclui preto AMOLED)
 - Papel de parede próprio e quanto escurecer
 - Ordem dos apps: alfabética, mais usados ou recentes
-- Mostrar/ocultar nomes, relógio e bateria, dicas dos botões
-- Tela cheia (esconde as barras do Android)
+- Grade: colunas em pé e deitado (ou automático), espaço entre linhas, tamanho dos nomes
+- Mostrar/ocultar nomes e dicas dos botões
 - Animações liga/desliga
 - Botão de confirmar A (Xbox) ou B (Nintendo)
 - Por app: fixar no início, renomear e ocultar

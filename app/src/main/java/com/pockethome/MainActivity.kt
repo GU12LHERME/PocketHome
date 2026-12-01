@@ -14,28 +14,22 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.net.Uri
-import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.text.format.DateFormat
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
-import android.view.WindowInsets
-import android.view.WindowInsetsController
 import android.widget.AdapterView
 import android.widget.GridView
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.TextClock
 import android.widget.TextView
 import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
-import java.util.Locale
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
@@ -48,12 +42,9 @@ class MainActivity : Activity() {
     private lateinit var wallpaper: ImageView
     private lateinit var dim: View
     private lateinit var empty: TextView
-    private lateinit var clockBox: View
-    private lateinit var hintsInline: LinearLayout
-    private lateinit var hintsRow: LinearLayout
-    private lateinit var hintsScroll: View
+    private lateinit var count: TextView
+    private lateinit var hints: LinearLayout
     private lateinit var sheet: MenuSheet
-    private lateinit var battery: TextView
 
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
@@ -77,28 +68,20 @@ class MainActivity : Activity() {
         wallpaper = findViewById(R.id.wallpaper)
         dim = findViewById(R.id.dim)
         empty = findViewById(R.id.empty)
-        clockBox = findViewById(R.id.clock_box)
-        hintsInline = findViewById(R.id.hints_inline)
-        hintsRow = findViewById(R.id.hints_row)
-        hintsScroll = findViewById(R.id.hints_scroll)
-        battery = findViewById(R.id.battery)
+        count = findViewById(R.id.count)
+        hints = findViewById(R.id.hints)
         // Toque: engrenagem abre o menu; tocar e segurar abre direto a personalização.
         findViewById<View>(R.id.settings).apply {
             setOnClickListener { launcherMenu() }
             setOnLongClickListener { customizeMenu(); true }
         }
 
-        val locale = Locale.getDefault()
-        findViewById<TextClock>(R.id.time).apply { format12Hour = "h:mm"; format24Hour = "HH:mm" }
-        findViewById<TextClock>(R.id.date).apply {
-            val pattern = DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM")
-            format12Hour = pattern; format24Hour = pattern
-        }
-
         adapter = AppAdapter(this)
         grid.adapter = adapter
         grid.setOnItemClickListener { _, _, pos, _ -> launch(pos) }
         grid.setOnItemLongClickListener { _, _, pos, _ -> appMenu(pos); true }
+        // Recalcula as colunas sempre que a largura da grade muda (girar a tela, janela dividida...).
+        grid.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or_, _ -> if (r - l != or_ - ol) layoutGrid() }
         grid.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) = highlight(pos)
             override fun onNothingSelected(parent: AdapterView<*>?) = highlight(-1)
@@ -125,16 +108,9 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        applyFullscreen()
-        registerBattery()
         // Recarrega só se algo mudou (app instalado/removido, ou um app aberto mudou a ordem por uso).
         if (dirty || (orderDirty && prefs.sort != Prefs.Sort.ALPHA)) loadApps()
         orderDirty = false
-    }
-
-    override fun onPause() {
-        runCatching { unregisterReceiver(batteryReceiver) }
-        super.onPause()
     }
 
     override fun onDestroy() {
@@ -142,11 +118,6 @@ class MainActivity : Activity() {
         sheet.dismiss()
         worker.shutdownNow()
         super.onDestroy()
-    }
-
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) applyFullscreen()
     }
 
     /** Apertou Home já estando no launcher: fecha menus e volta ao primeiro app. */
@@ -162,7 +133,7 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {}
 
-    /** Girou a tela: refaz o cabeçalho (dicas na linha ou embaixo) e as colunas. */
+    /** Girou a tela: refaz o cabeçalho e as colunas. */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         sheet.dismiss()
@@ -177,29 +148,6 @@ class MainActivity : Activity() {
         }
     }
 
-    private val batteryReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = updateBattery(intent)
-    }
-
-    private fun registerBattery() {
-        val sticky = if (Build.VERSION.SDK_INT >= 33)
-            registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), Context.RECEIVER_NOT_EXPORTED)
-        else registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        sticky?.let(::updateBattery)
-    }
-
-    private fun updateBattery(intent: Intent) {
-        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
-        if (level < 0 || scale <= 0) return
-        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
-        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
-        battery.text = "${level * 100 / scale}%"
-        battery.setCompoundDrawablesRelativeWithIntrinsicBounds(
-            if (charging) R.drawable.ic_bolt else R.drawable.ic_battery, 0, 0, 0
-        )
-    }
-
     // ================================================================ Aparência
 
     private fun applyAppearance() {
@@ -211,25 +159,41 @@ class MainActivity : Activity() {
 
         dim.setBackgroundColor(Color.argb(prefs.dim.alpha, 0, 0, 0))
 
-        adapter.iconSizeDp = prefs.iconSize.dp
         adapter.showLabels = prefs.showLabels
+        adapter.textSizeSp = prefs.textSize.sp
         adapter.accent = accent
         adapter.animations = prefs.animations
-        grid.columnWidth = adapter.cellWidthPx
+        grid.verticalSpacing = dp(prefs.spacing.dp.toFloat()).toInt()
         grid.setSelector(selectorDrawable(accent))
+        layoutGrid()
 
-        clockBox.visibility = if (prefs.showClock) View.VISIBLE else View.INVISIBLE
-        battery.visibility = if (prefs.showClock) View.VISIBLE else View.GONE
-        // Tela larga: dicas na linha do relógio. Tela estreita (celular em pé): numa linha própria.
-        val wide = resources.configuration.screenWidthDp >= 700
-        val target = if (wide) hintsInline else hintsRow
-        hintsInline.removeAllViews(); hintsRow.removeAllViews()
-        buildHints(target)
-        hintsInline.visibility = if (prefs.showHints && wide) View.VISIBLE else View.GONE
-        hintsScroll.visibility = if (prefs.showHints && !wide) View.VISIBLE else View.GONE
+        // Dicas dos botões só em tela larga (ex.: RP6 deitado). Em pé não cabem e o uso é por toque.
+        val wide = resources.configuration.screenWidthDp >= 600
+        hints.removeAllViews()
+        buildHints(hints)
+        hints.visibility = if (prefs.showHints && wide) View.VISIBLE else View.GONE
 
         adapter.notifyDataSetChanged()
-        applyFullscreen()
+    }
+
+    /**
+     * Grade: número de colunas escolhido (em pé / deitado) ou automático pelo tamanho do ícone.
+     * As colunas dividem a largura toda, sem sobras nas laterais.
+     */
+    private fun layoutGrid() {
+        val width = grid.width - grid.paddingLeft - grid.paddingRight
+        if (width <= 0) return
+        val portrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        val chosen = if (portrait) prefs.columnsPortrait else prefs.columnsLandscape
+        val iconPx = dp(prefs.iconSize.dp.toFloat()).toInt()
+        val minCell = iconPx + dp(20f).toInt()
+        val cols = if (chosen > 0) chosen else (width / minCell).coerceIn(3, 12)
+        val cell = width / cols
+        // Se o usuário pedir muitas colunas, o ícone encolhe para caber.
+        adapter.iconPx = minOf(iconPx, cell - dp(12f).toInt())
+        if (grid.numColumns != cols) grid.numColumns = cols
+        grid.columnWidth = cell
+        adapter.notifyDataSetChanged()
     }
 
     private fun selectorDrawable(accent: Int): StateListDrawable {
@@ -299,25 +263,6 @@ class MainActivity : Activity() {
         "X" -> 0xFF1E88E5.toInt()
         "Y" -> 0xFFFDD835.toInt()
         else -> 0x66FFFFFF
-    }
-
-    private fun applyFullscreen() {
-        val full = prefs.fullscreen
-        if (Build.VERSION.SDK_INT >= 30) {
-            window.insetsController?.let { c ->
-                if (full) {
-                    c.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                    c.hide(WindowInsets.Type.systemBars())
-                } else {
-                    c.show(WindowInsets.Type.systemBars())
-                }
-            }
-        } else {
-            @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = if (full)
-                View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-            else 0
-        }
     }
 
     /** Aumenta levemente o app selecionado e devolve o anterior ao tamanho normal. */
@@ -406,6 +351,7 @@ class MainActivity : Activity() {
         val visible = AppRepository.visible(allApps, prefs)
         adapter.submit(visible)
         empty.visibility = if (visible.isEmpty()) View.VISIBLE else View.GONE
+        count.text = visible.size.toString()
         if (visible.isNotEmpty()) select(adapter.indexOf(keep).takeIf { it >= 0 } ?: 0)
     }
 
@@ -527,15 +473,18 @@ class MainActivity : Activity() {
             }
         }
 
+        val colsLabel = { n: Int -> if (n == 0) "Automático" else "$n" }
         choiceRow("Tamanho dos ícones", Prefs.IconSize.entries, prefs.iconSize, { it.label }) { prefs.iconSize = it }
+        choiceRow("Colunas (em pé)", listOf(0, 3, 4, 5, 6, 7), prefs.columnsPortrait, colsLabel) { prefs.columnsPortrait = it }
+        choiceRow("Colunas (deitado)", listOf(0, 5, 6, 7, 8, 9, 10, 11, 12), prefs.columnsLandscape, colsLabel) { prefs.columnsLandscape = it }
+        choiceRow("Espaço entre linhas", Prefs.Spacing.entries, prefs.spacing, { it.label }) { prefs.spacing = it }
+        choiceRow("Tamanho dos nomes", Prefs.TextSize.entries, prefs.textSize, { it.label }) { prefs.textSize = it }
         choiceRow("Cor de destaque", Prefs.Accent.entries, prefs.accent, { it.label }) { prefs.accent = it }
         choiceRow("Fundo", Prefs.Background.entries, prefs.background, { it.label }) { prefs.background = it }
         choiceRow("Escurecer papel de parede", Prefs.Dim.entries, prefs.dim, { it.label }) { prefs.dim = it }
         choiceRow("Ordenar apps", Prefs.Sort.entries, prefs.sort, { it.label }) { prefs.sort = it; refreshGrid(null) }
         rows += toggleRow("Nomes dos apps", { prefs.showLabels }) { prefs.showLabels = it }
-        rows += toggleRow("Relógio e bateria", { prefs.showClock }) { prefs.showClock = it }
-        rows += toggleRow("Dicas dos botões", { prefs.showHints }) { prefs.showHints = it }
-        rows += toggleRow("Tela cheia", { prefs.fullscreen }) { prefs.fullscreen = it }
+        rows += toggleRow("Dicas dos botões (tela deitada)", { prefs.showHints }) { prefs.showHints = it }
         rows += toggleRow("Animações", { prefs.animations }) { prefs.animations = it }
         rows += MenuSheet.Row("Botão de confirmar", value = confirmLabel(), closeOnClick = false) { h ->
             prefs.confirmWithB = !prefs.confirmWithB; applyAppearance(); h.setValue(confirmLabel())

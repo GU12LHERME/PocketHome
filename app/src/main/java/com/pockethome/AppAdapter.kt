@@ -92,13 +92,12 @@ class AppAdapter(context: Context) : BaseAdapter() {
     private val density = context.resources.displayMetrics.density
     private var items: List<AppEntry> = emptyList()
 
-    var iconSizeDp = 64
+    var iconPx = (64 * density).toInt()
+    var textSizeSp = 13f
     var showLabels = true
     var accent = 0
     var animations = true
     var selected = -1
-
-    val cellWidthPx: Int get() = ((iconSizeDp + 52) * density).toInt()
 
     fun submit(list: List<AppEntry>) {
         items = list
@@ -123,15 +122,15 @@ class AppAdapter(context: Context) : BaseAdapter() {
         val view = convertView ?: inflater.inflate(R.layout.item_app, parent, false).also { it.tag = Holder(it) }
         val h = view.tag as Holder
         val app = items[pos]
-        val sizePx = (iconSizeDp * density).toInt()
+        val sizePx = iconPx
 
-        val lp = view.layoutParams as? AbsListView.LayoutParams
-        if (lp == null || lp.width != cellWidthPx) {
-            view.layoutParams = AbsListView.LayoutParams(cellWidthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
+        if (view.layoutParams !is AbsListView.LayoutParams) {
+            view.layoutParams = AbsListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         if (h.icon.layoutParams.width != sizePx) {
             h.icon.layoutParams = h.icon.layoutParams.apply { width = sizePx; height = sizePx }
         }
+        h.label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, textSizeSp)
         h.icon.setImageDrawable(app.icon)
         h.label.visibility = if (showLabels) View.VISIBLE else View.GONE
         h.label.text = app.label
