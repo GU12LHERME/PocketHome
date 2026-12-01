@@ -46,7 +46,7 @@
 
             <HorizontalScrollView
                 android:id="@+id/tabs_scroll"
-                android:descendantFocusability="blocksDescendants"
+                android:descendantFocusability="afterDescendants"
                 android:focusable="false"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"

@@ -1,0 +1,286 @@
+package com.pockethome
+
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.view.View
+
+/* Menus do launcher: menu principal, opções de cada app e Personalizar. */
+internal fun MainActivity.appMenuFor(app: AppEntry, source: View?) {
+    sheet.show(
+        app.label,
+        listOf(
+            MenuSheet.Row(getString(R.string.open), icon = R.drawable.ic_m_open) { launchApp(app, source) },
+            MenuSheet.Row(getString(if (app.pinned) R.string.unpin else R.string.pin), icon = R.drawable.ic_m_pin) {
+                prefs.togglePin(app.component); loadApps()
+            },
+            MenuSheet.Row(getString(R.string.rename), icon = R.drawable.ic_m_edit) { renameDialog(app) },
+            MenuSheet.Row("Categoria", value = app.category.label, submenu = true, icon = R.drawable.ic_m_category) {
+                categoryDialog(app)
+            },
+            MenuSheet.Row(getString(R.string.hide), icon = R.drawable.ic_m_eyeoff) {
+                prefs.hide(app.component); refreshGrid(null)
+                toast(getString(R.string.hide_toast, app.label))
+            },
+            MenuSheet.Row(getString(R.string.app_info), icon = R.drawable.ic_m_info) { openAppInfo(app.component) },
+            MenuSheet.Row(getString(R.string.uninstall), danger = true, icon = R.drawable.ic_m_delete) { uninstall(app.component) },
+        ),
+        subtitle = app.category.label + " · " + app.component.packageName,
+    )
+}
+
+/** Escolher a categoria (gênero) de um app; "Automática" volta à detecção. */
+internal fun MainActivity.categoryDialog(app: AppEntry) {
+    val overridden = prefs.categoryOverride(app.component) != null
+    val rows = mutableListOf(
+        MenuSheet.Row("Automática (${app.autoCategory.label})", checked = !overridden) {
+            prefs.setCategoryOverride(app.component, null); loadApps()
+        }
+    )
+    Category.entries.forEach { c ->
+        rows += MenuSheet.Row(c.label, checked = overridden && app.category == c) {
+            prefs.setCategoryOverride(app.component, c); loadApps()
+        }
+    }
+    sheet.show("Categoria de ${app.label}", rows,
+        focus = if (overridden) Category.entries.indexOf(app.category) + 1 else 0)
+}
+
+/** Escolher quais abas aparecem. */
+internal fun MainActivity.tabsDialog(index: Int) {
+    val hidden = prefs.hiddenTabs.toMutableSet()
+    val ids = listOf(Prefs.TAB_FAV) + Category.entries.map { it.name }
+    sheet.show(
+        "Abas",
+        ids.map { id ->
+            MenuSheet.Row(tabLabel(id), value = (tabCounts[id] ?: 0).toString(), checked = id !in hidden, closeOnClick = false) { h ->
+                if (id in hidden) hidden -= id else hidden += id
+                h.setChecked(id !in hidden)
+            }
+        },
+        subtitle = "Abas sem apps não aparecem. \"Todos\" sempre aparece.",
+        footer = MenuSheet.Row(getString(R.string.done)) {
+            prefs.hiddenTabs = hidden; refreshGrid(); customizeMenu(index)
+        },
+        onCancel = { customizeMenu(index) },
+    )
+}
+
+internal fun MainActivity.renameDialog(app: AppEntry) {
+    sheet.input(
+        getString(R.string.rename) + " " + app.originalLabel,
+        prefs.customLabel(app.component) ?: app.originalLabel,
+        getString(R.string.rename_hint),
+    ) { text ->
+        prefs.setCustomLabel(app.component, text.takeIf { it != app.originalLabel })
+        loadApps()
+    }
+}
+
+internal fun MainActivity.hiddenAppsDialog() {
+    val apps = AppRepository.sortedByName(allApps)
+    val hidden = prefs.hidden.toMutableSet()
+    sheet.show(
+        getString(R.string.hidden_apps),
+        apps.map { app ->
+            val key = app.component.flattenToString()
+            MenuSheet.Row(app.label, checked = key in hidden, closeOnClick = false) { h ->
+                if (key in hidden) hidden -= key else hidden += key
+                h.setChecked(key in hidden)
+            }
+        },
+        subtitle = getString(R.string.hidden_title),
+        footer = MenuSheet.Row(getString(R.string.done)) {
+            prefs.hidden = hidden
+            prefs.pinned = prefs.pinned.filter { it !in hidden }
+            loadApps()
+        },
+    )
+}
+
+internal fun MainActivity.launcherMenu() {
+    val hiddenCount = prefs.hidden.size
+    val rows = buildList {
+        add(MenuSheet.Row(getString(R.string.customize), submenu = true, icon = R.drawable.ic_m_tune) { customizeMenu() })
+        add(MenuSheet.Row(getString(R.string.choose_wallpaper), icon = R.drawable.ic_m_image) { pickWallpaper() })
+        if (prefs.wallpaperUri != null) add(MenuSheet.Row(getString(R.string.remove_wallpaper), icon = R.drawable.ic_m_image) { removeWallpaper() })
+        add(MenuSheet.Row(getString(R.string.hidden_apps), value = hiddenCount.takeIf { it > 0 }?.toString(), submenu = true,
+            icon = R.drawable.ic_m_eyeoff) { hiddenAppsDialog() })
+        add(MenuSheet.Row(getString(R.string.refresh), icon = R.drawable.ic_m_refresh) { AppRepository.invalidate(null); loadApps() })
+        add(MenuSheet.Row(getString(R.string.choose_home), icon = R.drawable.ic_m_home) {
+            if (!startSafely(Intent(Settings.ACTION_HOME_SETTINGS))) startSafely(Intent(Settings.ACTION_SETTINGS))
+        })
+        add(MenuSheet.Row(getString(R.string.android_settings), icon = R.drawable.ic_settings) { startSafely(Intent(Settings.ACTION_SETTINGS)) })
+        add(MenuSheet.Row("Diagnóstico", value = if (Diag.hasCrash) "erro salvo" else null,
+            submenu = true, icon = R.drawable.ic_m_pulse) { diagnosticsMenu() })
+    }
+    sheet.show(getString(R.string.app_name), rows, subtitle = "Versão ${versionName()}", grid = true)
+}
+
+internal fun MainActivity.versionName(): String =
+    runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""
+
+internal fun MainActivity.onOff(b: Boolean) = if (b) "Ligado" else "Desligado"
+
+/** Personalização em seções. Opções liga/desliga mudam na hora; listas abrem um submenu. */
+internal fun MainActivity.customizeMenu(focus: Int = 1) {
+    val rows = mutableListOf<MenuSheet.Row>()
+    fun section(title: String) { rows += MenuSheet.Row(title, header = true) }
+    fun toggleRow(text: String, icon: Int, get: () -> Boolean, set: (Boolean) -> Unit) {
+        rows += MenuSheet.Row(text, value = onOff(get()), closeOnClick = false, icon = icon) { h ->
+            set(!get()); applyAppearance(); h.setValue(onOff(get()))
+        }
+    }
+    fun <T> choiceRow(
+        text: String, icon: Int, options: List<T>, current: T, label: (T) -> String,
+        swatch: ((T) -> IntArray)? = null, set: (T) -> Unit,
+    ) {
+        val index = rows.size
+        rows += MenuSheet.Row(text, value = label(current), submenu = true, icon = icon, swatch = swatch?.invoke(current)) {
+            choose(text, options, current, label, index, swatch, set)
+        }
+    }
+    val colsLabel = { n: Int -> if (n == 0) "Automático" else "$n" }
+
+    section("Aparência")
+    run {
+        val index = rows.size
+        val bg = prefs.background
+        rows += MenuSheet.Row("Tema", value = prefs.currentTheme()?.label ?: "Personalizado", submenu = true,
+            swatch = intArrayOf(bg.top, bg.bottom, prefs.accent.color)) { themesDialog(index) }
+    }
+    choiceRow("Cor de destaque", R.drawable.ic_m_palette, Prefs.Accent.entries, prefs.accent, { it.label },
+        swatch = { intArrayOf(it.color) }) { prefs.accent = it }
+    choiceRow("Fundo", R.drawable.ic_m_image, Prefs.Background.entries, prefs.background, { it.label },
+        swatch = { intArrayOf(it.top, it.bottom) }) { prefs.background = it }
+    choiceRow("Fundo dinâmico", R.drawable.ic_m_glow, Prefs.Ambient.entries, prefs.ambient, { it.label }) { prefs.ambient = it }
+    choiceRow("Formato dos ícones", R.drawable.ic_m_shape, Prefs.IconShape.entries, prefs.iconShape, { it.label }) {
+        prefs.iconShape = it; loadApps()
+    }
+    choiceRow("Escurecer papel de parede", R.drawable.ic_m_dim, Prefs.Dim.entries, prefs.dim, { it.label }) { prefs.dim = it }
+    toggleRow("Sombra nos ícones", R.drawable.ic_m_shadow, { prefs.iconShadow }) { prefs.iconShadow = it; loadApps() }
+    toggleRow("Animações", R.drawable.ic_m_anim, { prefs.animations }) { prefs.animations = it }
+
+    section("Grade")
+    choiceRow("Tamanho dos ícones", R.drawable.ic_m_grid, Prefs.IconSize.entries, prefs.iconSize, { it.label }) { prefs.iconSize = it }
+    choiceRow("Colunas (em pé)", R.drawable.ic_m_columns, listOf(0, 3, 4, 5, 6, 7), prefs.columnsPortrait, colsLabel) { prefs.columnsPortrait = it }
+    choiceRow("Colunas (deitado)", R.drawable.ic_m_columns, listOf(0, 5, 6, 7, 8, 9, 10, 11, 12), prefs.columnsLandscape, colsLabel) { prefs.columnsLandscape = it }
+    choiceRow("Espaço entre linhas", R.drawable.ic_m_spacing, Prefs.Spacing.entries, prefs.spacing, { it.label }) { prefs.spacing = it }
+    toggleRow("Nomes dos apps", R.drawable.ic_m_label, { prefs.showLabels }) { prefs.showLabels = it }
+    choiceRow("Tamanho dos nomes", R.drawable.ic_m_textsize, Prefs.TextSize.entries, prefs.textSize, { it.label }) { prefs.textSize = it }
+
+    section("Abas e ordem")
+    run {
+        val index = rows.size
+        val shown = Category.entries.count { it.name !in prefs.hiddenTabs && (tabCounts[it.name] ?: 0) > 0 }
+        rows += MenuSheet.Row("Abas (categorias)", value = "$shown visíveis", submenu = true, icon = R.drawable.ic_m_tabs) { tabsDialog(index) }
+    }
+    choiceRow("Ordenar apps", R.drawable.ic_m_sort, Prefs.Sort.entries, prefs.sort, { it.label }) { prefs.sort = it; refreshGrid(null) }
+    toggleRow("Fileira Continuar", R.drawable.ic_m_recent, { prefs.showContinue }) { prefs.showContinue = it; buildContinue() }
+
+    section("Controles e tela")
+    rows += MenuSheet.Row("Botão de confirmar", value = confirmLabel(), closeOnClick = false, icon = R.drawable.ic_m_gamepad) { h ->
+        prefs.confirmWithB = !prefs.confirmWithB; applyAppearance(); h.setValue(confirmLabel())
+    }
+    toggleRow("Dicas dos botões (tela deitada)", R.drawable.ic_m_hint, { prefs.showHints }) { prefs.showHints = it }
+    toggleRow("Tela cheia", R.drawable.ic_m_fullscreen, { prefs.fullscreen }) { prefs.fullscreen = it; applyFullscreen() }
+
+    rows += MenuSheet.Row("", header = true)
+    rows += MenuSheet.Row("Restaurar padrão", danger = true, submenu = true, icon = R.drawable.ic_m_reset) {
+        resetDialog(rows.size - 1)
+    }
+    sheet.show(getString(R.string.customize), rows, focus = focus, grid = true)
+}
+
+/** Temas prontos, com prévia do fundo e da cor de destaque. */
+internal fun MainActivity.themesDialog(index: Int) {
+    val current = prefs.currentTheme()
+    val themes = Prefs.Theme.entries
+    sheet.show(
+        "Temas",
+        themes.map { t ->
+            MenuSheet.Row(t.label, value = t.background.label, checked = t == current,
+                swatch = intArrayOf(t.background.top, t.background.bottom, t.accent.color)) {
+                prefs.applyTheme(t); applyAppearance(); customizeMenu(index)
+            }
+        },
+        focus = themes.indexOf(current).coerceAtLeast(0),
+        subtitle = "Fundo, cor de destaque e fundo dinâmico de uma vez. Dá para ajustar cada um depois.",
+        onCancel = { customizeMenu(index) },
+        grid = true,
+    )
+}
+
+/** Restaurar: só a aparência, ou tudo como recém-instalado (com confirmação). */
+internal fun MainActivity.resetDialog(index: Int) {
+    sheet.show(
+        "Restaurar padrão",
+        listOf(
+            MenuSheet.Row("Restaurar a aparência", icon = R.drawable.ic_m_palette) {
+                resetAppearanceNow(); toast("Aparência restaurada"); customizeMenu(index)
+            },
+            MenuSheet.Row("Restaurar tudo", danger = true, submenu = true, icon = R.drawable.ic_m_delete) {
+                sheet.show(
+                    "Apagar tudo?",
+                    listOf(
+                        MenuSheet.Row("Apagar tudo", danger = true, icon = R.drawable.ic_m_delete) { resetEverythingNow() },
+                        MenuSheet.Row("Cancelar") { resetDialog(index) },
+                    ),
+                    focus = 1,
+                    subtitle = "Volta o PocketHome ao estado de recém-instalado: apaga fixados, ocultos, nomes, " +
+                        "categorias escolhidas, histórico de uso, papel de parede e todas as configurações. Não dá para desfazer.",
+                    onCancel = { resetDialog(index) },
+                )
+            },
+            MenuSheet.Row("Cancelar") { customizeMenu(index) },
+        ),
+        subtitle = "Aparência: cores, fundo, papel de parede, ícones, grade, abas e controles. " +
+            "Seus apps fixados, ocultos, nomes e categorias continuam.",
+        onCancel = { customizeMenu(index) },
+    )
+}
+
+internal fun MainActivity.resetAppearanceNow() {
+    prefs.resetAppearance()
+    if (prefs.wallpaperUri != null) removeWallpaper()
+    applyAppearance()
+    applyFullscreen()
+    loadApps()
+    Diag.log("Restaurar", "aparência")
+}
+
+internal fun MainActivity.resetEverythingNow() {
+    releaseWallpaperPermission()
+    prefs.resetAll()
+    getSharedPreferences("icon_colors", android.content.Context.MODE_PRIVATE).edit().clear().apply()
+    AppRepository.clearAll(this)
+    wallpaperColor = null
+    showWallpaper(null)
+    stopHud(); hud.visibility = View.GONE
+    Diag.applyStrictMode(false)
+    applyAppearance()
+    applyFullscreen()
+    loadApps()
+    Diag.log("Restaurar", "tudo")
+    toast("PocketHome restaurado")
+}
+
+internal fun MainActivity.confirmLabel() = if (prefs.confirmWithB) "B (Nintendo)" else "A (Xbox)"
+
+internal fun <T> MainActivity.choose(
+    title: String, options: List<T>, current: T, label: (T) -> String, index: Int,
+    swatch: ((T) -> IntArray)? = null, set: (T) -> Unit,
+) {
+    sheet.show(
+        title,
+        options.map { opt ->
+            MenuSheet.Row(label(opt), checked = opt == current, swatch = swatch?.invoke(opt)) {
+                set(opt); applyAppearance(); customizeMenu(index)
+            }
+        },
+        focus = options.indexOf(current),
+        onCancel = { customizeMenu(index) },
+        // Cores e fundos ficam melhores como cartões com prévia.
+        grid = swatch != null,
+    )
+}

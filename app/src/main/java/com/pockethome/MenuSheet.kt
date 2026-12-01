@@ -43,6 +43,8 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         val icon: Int? = null,
         /** Título de seção (não é clicável). */
         val header: Boolean = false,
+        /** Prévia de cor no lugar do ícone: 1 cor = bolinha; 2 = degradê; 3 = degradê + ponto de destaque. */
+        val swatch: IntArray? = null,
         val action: (Handle) -> Unit = {},
     )
 
@@ -69,9 +71,13 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         footer: Row? = null,
         extra: View? = null,
         onCancel: (() -> Unit)? = null,
+        /** Mostra as opções como cartões em grade (Personalizar, menu principal, temas). */
+        grid: Boolean = false,
     ): Dialog {
+        val metrics = activity.resources.displayMetrics
+        val width = if (grid) minOf(metrics.widthPixels - dp(24), dp(880)) else minOf(metrics.widthPixels - dp(32), dp(480))
         val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        val rowViews = rows.map { row -> buildRow(row).also(list::addView) }
+        val rowViews: List<View> = if (grid) buildGrid(rows, list, width) else rows.map { row -> buildRow(row).also(list::addView) }
 
         val scroll = ScrollView(activity).apply {
             isVerticalScrollBarEnabled = false
@@ -82,10 +88,13 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(8), dp(8), dp(8))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(26).toFloat()
-                setColor(0xF2161A21.toInt())
-                setStroke(dp(1), 0x26FFFFFF)
+            // Cartão nas cores do tema da tela inicial (um pouco mais claro, para destacar do fundo).
+            val bg = prefs.background
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(lighten(bg.top, 0.07f), lighten(bg.bottom, 0.05f))).apply {
+                cornerRadius = dp(28).toFloat()
+                alpha = 0xF7
+                setStroke(dp(1), Color.argb(0x40, Color.red(accent), Color.green(accent), Color.blue(accent)))
             }
             addView(header(title, subtitle))
             extra?.let { addView(it) }
@@ -99,10 +108,8 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
             }
         }
 
-        // Altura limitada a ~86% da tela; a lista rola se não couber.
-        val metrics = activity.resources.displayMetrics
-        val maxH = (metrics.heightPixels * 0.86f).toInt()
-        val width = minOf(metrics.widthPixels - dp(32), dp(480))
+        // Altura limitada a ~88% da tela; a lista rola se não couber.
+        val maxH = (metrics.heightPixels * 0.88f).toInt()
         card.measure(
             View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(maxH, View.MeasureSpec.AT_MOST),
@@ -143,7 +150,13 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
             ?: rowViews.indices.firstOrNull { !rows[it].header }
         if (extra != null) extra.requestFocus() else target?.let { rowViews[it] }?.let { v ->
             v.requestFocus()
-            scroll.post { scroll.smoothScrollTo(0, (v.top - dp(48)).coerceAtLeast(0)) }
+            scroll.post {
+                // Posição do item dentro da lista (nos cartões em grade, soma a linha onde ele está).
+                var y = 0
+                var p: View? = v
+                while (p != null && p !== list) { y += p.top; p = p.parent as? View }
+                scroll.smoothScrollTo(0, (y - dp(48)).coerceAtLeast(0))
+            }
         }
         return dialog
     }
@@ -229,6 +242,131 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         })
     }
 
+    /** Cartões em colunas; títulos de seção ocupam a linha toda. Devolve uma view por item (na ordem). */
+    private fun buildGrid(rows: List<Row>, into: LinearLayout, width: Int): List<View> {
+        val widthDp = width / activity.resources.displayMetrics.density
+        val cols = when { widthDp >= 720 -> 4; widthDp >= 520 -> 3; else -> 2 }
+        val views = ArrayList<View>(rows.size)
+        var line: LinearLayout? = null
+        var used = 0
+        fun flush() {
+            line?.let { l -> repeat(cols - used) { l.addView(View(activity), LinearLayout.LayoutParams(0, 1, 1f)) } }
+            line = null; used = 0
+        }
+        for (row in rows) {
+            if (row.header) {
+                flush()
+                val h = buildRow(row)
+                into.addView(h); views += h
+                continue
+            }
+            if (line == null) {
+                line = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+                into.addView(line)
+            }
+            val tile = buildTile(row)
+            line!!.addView(tile, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                setMargins(dp(4), dp(4), dp(4), dp(4))
+            })
+            views += tile
+            if (++used == cols) flush()
+        }
+        flush()
+        return views
+    }
+
+    /** Um cartão da grade: ícone (ou prévia de cor), título e valor atual. */
+    private fun buildTile(row: Row): View {
+        val iconView = ImageView(activity).apply {
+            if (row.swatch != null) {
+                background = swatchDrawable(row.swatch)
+            } else row.icon?.let { setImageResource(it); alpha = 0.9f }
+            visibility = if (row.icon != null || row.swatch != null) View.VISIBLE else View.GONE
+        }
+        val checkView = ImageView(activity).apply {
+            visibility = if (row.checked != null) View.VISIBLE else View.GONE
+            row.checked?.let { styleCheck(this, it) }
+        }
+        val title = TextView(activity).apply {
+            text = row.text
+            setTextColor(if (row.danger) 0xFFFF8A80.toInt() else Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            maxLines = 2
+        }
+        val valueView = TextView(activity).apply {
+            text = row.value.orEmpty()
+            visibility = if (row.value != null) View.VISIBLE else View.GONE
+            setTextColor(accent)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        val top = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(iconView, LinearLayout.LayoutParams(dp(28), dp(28)))
+            addView(View(activity), LinearLayout.LayoutParams(0, 1, 1f))
+            addView(checkView, LinearLayout.LayoutParams(dp(22), dp(22)))
+        }
+        val tile = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            minimumHeight = dp(98)
+            setPadding(dp(14), dp(12), dp(12), dp(12))
+            isFocusable = true
+            isClickable = true
+            background = tileBackground()
+            addView(top)
+            addView(title, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(10)
+            })
+            addView(valueView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(2)
+            })
+        }
+        val handle = Handle(valueView, checkView)
+        tile.setOnClickListener {
+            if (row.closeOnClick) dismiss()
+            row.action(handle)
+        }
+        return tile
+    }
+
+    private fun swatchDrawable(colors: IntArray) = GradientDrawable().apply {
+        when (colors.size) {
+            1 -> { shape = GradientDrawable.OVAL; setColor(colors[0]) }
+            else -> {
+                cornerRadius = dp(8).toFloat()
+                orientation = GradientDrawable.Orientation.TL_BR
+                this.colors = intArrayOf(colors[0], colors[1])
+            }
+        }
+        setStroke(dp(2), if (colors.size >= 3) colors[2] else 0x40FFFFFF)
+    }
+
+    /** Cartão da grade: fundo sutil; com foco/toque, a cor de destaque. */
+    private fun tileBackground(): StateListDrawable {
+        fun shape(fill: Int, stroke: Int?) = GradientDrawable().apply {
+            cornerRadius = dp(18).toFloat()
+            setColor(fill)
+            stroke?.let { setStroke(dp(2), it) }
+        }
+        fun tint(a: Int) = Color.argb(a, Color.red(accent), Color.green(accent), Color.blue(accent))
+        return StateListDrawable().apply {
+            setEnterFadeDuration(80)
+            setExitFadeDuration(80)
+            addState(intArrayOf(android.R.attr.state_pressed), shape(tint(0x55), accent))
+            addState(intArrayOf(android.R.attr.state_focused), shape(tint(0x33), accent))
+            addState(intArrayOf(), shape(0x12FFFFFF, 0x0FFFFFFF))
+        }
+    }
+
+    private fun lighten(c: Int, amount: Float): Int = Color.rgb(
+        (Color.red(c) + (255 - Color.red(c)) * amount).toInt(),
+        (Color.green(c) + (255 - Color.green(c)) * amount).toInt(),
+        (Color.blue(c) + (255 - Color.blue(c)) * amount).toInt(),
+    )
+
     private fun buildRow(row: Row): View {
         if (row.header) return TextView(activity).apply {
             text = row.text.uppercase()
@@ -258,9 +396,10 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
             row.checked?.let { styleCheck(this, it) }
         }
         val iconView = ImageView(activity).apply {
-            visibility = if (row.icon != null) View.VISIBLE else View.GONE
-            row.icon?.let { setImageResource(it) }
-            alpha = 0.85f
+            visibility = if (row.icon != null || row.swatch != null) View.VISIBLE else View.GONE
+            if (row.swatch != null) background = swatchDrawable(row.swatch)
+            else row.icon?.let { setImageResource(it) }
+            alpha = if (row.swatch != null) 1f else 0.85f
         }
         val arrow = ImageView(activity).apply {
             setImageResource(R.drawable.ic_chevron)

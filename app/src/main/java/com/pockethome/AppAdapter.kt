@@ -291,6 +291,7 @@ class AppAdapter(context: Context) : BaseAdapter() {
         var boundIconPx = -1
         var boundTextSp = -1f
         var boundShadow: Boolean? = null
+        var boundLabels: Boolean? = null
         var boundIcon: Bitmap? = null
         var boundLabel: String? = null
     }
@@ -305,7 +306,11 @@ class AppAdapter(context: Context) : BaseAdapter() {
         val grow = (iconPx * (SELECTED_SCALE - 1f) / 2f).toInt()
         val overflow = shadow + grow
         val d = density
-        view.setPadding((6 * d).toInt(), overflow + (8 * d).toInt(), (6 * d).toInt(), (10 * d).toInt())
+        val top = overflow + (8 * d).toInt()
+        // Sem nome, o recuo de baixo é igual ao de cima: o ícone fica no centro do cartão.
+        val bottom = if (showLabels) (10 * d).toInt() else top + (iconPx * 0.04f).toInt()
+        view.setPadding((6 * d).toInt(), top, (6 * d).toInt(), bottom)
+        h.boundLabels = showLabels
         h.label.layoutParams = (h.label.layoutParams as ViewGroup.MarginLayoutParams).apply {
             topMargin = overflow + (iconPx * 0.04f).toInt() + (5 * d).toInt()
         }
@@ -340,7 +345,7 @@ class AppAdapter(context: Context) : BaseAdapter() {
         // para o ícone continuar do mesmo tamanho e a sombra "vazar" para fora.
         val ratio = if (renderPx > 0) app.icon.width.toFloat() / renderPx else 1f
         val viewPx = (iconPx * ratio).toInt()
-        if (h.boundIconPx != viewPx) {
+        if (h.boundIconPx != viewPx || h.boundLabels != showLabels) {
             val m = -(viewPx - iconPx) / 2
             h.icon.layoutParams = (h.icon.layoutParams as android.widget.FrameLayout.LayoutParams).apply {
                 width = viewPx; height = viewPx; setMargins(m, m, m, m)

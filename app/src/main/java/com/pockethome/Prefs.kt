@@ -21,6 +21,11 @@ class Prefs(context: Context) {
         PINK("Rosa", 0xFFFF6E9C.toInt()),
         ORANGE("Laranja", 0xFFFFA726.toInt()),
         RED("Vermelho", 0xFFEF5350.toInt()),
+        CYAN("Ciano", 0xFF26C6DA.toInt()),
+        TEAL("Turquesa", 0xFF1DE9B6.toInt()),
+        LIME("Lima", 0xFFC6FF00.toInt()),
+        YELLOW("Amarelo", 0xFFFFD54F.toInt()),
+        GOLD("Dourado", 0xFFFFB300.toInt()),
         WHITE("Branco", Color.WHITE),
     }
 
@@ -30,6 +35,37 @@ class Prefs(context: Context) {
         NIGHT("Azul-noite", 0xFF13233A.toInt(), 0xFF070D16.toInt()),
         PURPLE("Roxo escuro", 0xFF2A1740.toInt(), 0xFF0D0716.toInt()),
         GREEN("Verde escuro", 0xFF0F2A22.toInt(), 0xFF06120E.toInt()),
+        OCEAN("Oceano", 0xFF0B2E3A.toInt(), 0xFF041218.toInt()),
+        WINE("Vinho", 0xFF35111E.toInt(), 0xFF12060A.toInt()),
+        SUNSET("Pôr do sol", 0xFF3A1D2E.toInt(), 0xFF140A10.toInt()),
+        COFFEE("Café", 0xFF2B1F17.toInt(), 0xFF0F0B08.toInt()),
+        SLATE("Ardósia", 0xFF232A35.toInt(), 0xFF0E1116.toInt()),
+        RETRO("Retrô", 0xFF241A45.toInt(), 0xFF0C0818.toInt()),
+    }
+
+    /** Temas prontos: combinação de fundo, cor de destaque e fundo dinâmico. */
+    enum class Theme(val label: String, val background: Background, val accent: Accent, val ambient: Ambient) {
+        DEFAULT("Padrão", Background.GRAPHITE, Accent.BLUE, Ambient.APP),
+        AMOLED("AMOLED", Background.BLACK, Accent.WHITE, Ambient.OFF),
+        MIDNIGHT("Meia-noite", Background.NIGHT, Accent.CYAN, Ambient.APP),
+        OCEAN("Oceano", Background.OCEAN, Accent.TEAL, Ambient.APP),
+        FOREST("Floresta", Background.GREEN, Accent.LIME, Ambient.APP),
+        WINE("Vinho", Background.WINE, Accent.PINK, Ambient.APP),
+        SUNSET("Pôr do sol", Background.SUNSET, Accent.ORANGE, Ambient.APP),
+        COFFEE("Café", Background.COFFEE, Accent.GOLD, Ambient.OFF),
+        RETRO("Retrô", Background.RETRO, Accent.YELLOW, Ambient.APP),
+        NEON("Neon", Background.BLACK, Accent.PURPLE, Ambient.APP),
+        SLATE("Ardósia", Background.SLATE, Accent.WHITE, Ambient.OFF),
+        CRIMSON("Carmim", Background.GRAPHITE, Accent.RED, Ambient.APP),
+    }
+
+    /** Tema atual, se a combinação bater com um tema pronto. */
+    fun currentTheme(): Theme? = Theme.entries.firstOrNull { it.background == background && it.accent == accent && it.ambient == ambient }
+
+    fun applyTheme(t: Theme) {
+        background = t.background
+        accent = t.accent
+        ambient = t.ambient
     }
 
     enum class Sort(val label: String) {
