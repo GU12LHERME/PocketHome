@@ -42,7 +42,8 @@ class MainActivity : Activity() {
     private lateinit var wallpaper: ImageView
     private lateinit var dim: View
     private lateinit var empty: TextView
-    private lateinit var count: TextView
+    private lateinit var tabs: LinearLayout
+    private lateinit var fade: View
     private lateinit var hints: LinearLayout
     private lateinit var sheet: MenuSheet
 
@@ -54,6 +55,7 @@ class MainActivity : Activity() {
     private var reloadPending = false
     private var dirty = true
     private var orderDirty = false
+    private var loadedIconPx = 0
 
     // ================================================================ Ciclo de vida
 
@@ -68,7 +70,8 @@ class MainActivity : Activity() {
         wallpaper = findViewById(R.id.wallpaper)
         dim = findViewById(R.id.dim)
         empty = findViewById(R.id.empty)
-        count = findViewById(R.id.count)
+        tabs = findViewById(R.id.tabs)
+        fade = findViewById(R.id.fade)
         hints = findViewById(R.id.hints)
         // Toque: engrenagem abre o menu; tocar e segurar abre direto a personalização.
         findViewById<View>(R.id.settings).apply {
@@ -153,9 +156,10 @@ class MainActivity : Activity() {
     private fun applyAppearance() {
         val accent = prefs.accent.color
         val bg = prefs.background
-        val bgDrawable = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(bg.top, bg.bottom))
-        root.background = bgDrawable
-        window.setBackgroundDrawable(ColorDrawable(bg.bottom))
+        // Um só fundo, na janela (menos sobreposição de pintura que fundo na janela + na tela).
+        root.background = null
+        window.setBackgroundDrawable(GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(bg.top, bg.bottom)))
+        updateFade()
 
         dim.setBackgroundColor(Color.argb(prefs.dim.alpha, 0, 0, 0))
 
@@ -163,6 +167,7 @@ class MainActivity : Activity() {
         adapter.textSizeSp = prefs.textSize.sp
         adapter.accent = accent
         adapter.animations = prefs.animations
+        adapter.shadow = wallpaper.visibility == View.VISIBLE
         grid.verticalSpacing = dp(prefs.spacing.dp.toFloat()).toInt()
         grid.setSelector(selectorDrawable(accent))
         layoutGrid()
@@ -172,8 +177,21 @@ class MainActivity : Activity() {
         hints.removeAllViews()
         buildHints(hints)
         hints.visibility = if (prefs.showHints && wide) View.VISIBLE else View.GONE
+        buildTabs()
 
         adapter.notifyDataSetChanged()
+        // Tamanho do ícone mudou: os bitmaps são refeitos no tamanho novo.
+        if (loadedIconPx != 0 && loadedIconPx != iconPx()) loadApps()
+    }
+
+    private fun iconPx() = dp(prefs.iconSize.dp.toFloat()).toInt()
+
+    /** Degradê do rodapé da grade, na cor do fundo (ou escuro, com papel de parede). */
+    private fun updateFade() {
+        val end = if (wallpaper.visibility == View.VISIBLE) 0x99000000.toInt() else prefs.background.bottom
+        fade.background = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(end and 0x00FFFFFF, end)
+        )
     }
 
     /**
@@ -185,13 +203,16 @@ class MainActivity : Activity() {
         if (width <= 0) return
         val portrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
         val chosen = if (portrait) prefs.columnsPortrait else prefs.columnsLandscape
-        val iconPx = dp(prefs.iconSize.dp.toFloat()).toInt()
+        val iconPx = iconPx()
         val minCell = iconPx + dp(20f).toInt()
         val cols = if (chosen > 0) chosen else (width / minCell).coerceIn(3, 12)
         val cell = width / cols
         // Se o usuário pedir muitas colunas, o ícone encolhe para caber.
-        adapter.iconPx = minOf(iconPx, cell - dp(12f).toInt())
-        if (grid.numColumns != cols) grid.numColumns = cols
+        val px = minOf(iconPx, cell - dp(12f).toInt())
+        // Só redesenha a grade se algo mudou de fato.
+        if (grid.numColumns == cols && grid.columnWidth == cell && adapter.iconPx == px) return
+        adapter.iconPx = px
+        grid.numColumns = cols
         grid.columnWidth = cell
         adapter.notifyDataSetChanged()
     }
@@ -212,48 +233,111 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Dicas em "chips": botão colorido + ação. Cada chip também funciona pelo toque. */
+    /** Dicas em "chips" pequenos no rodapé: botão colorido + ação. Também funcionam pelo toque. */
     private fun buildHints(hints: LinearLayout) {
         val confirm = if (prefs.confirmWithB) "B" else "A"
         val chips = listOf<Triple<String, String, () -> Unit>>(
             Triple(confirm, "Abrir") { launch(grid.selectedItemPosition) },
             Triple("X", "Opções") { appMenu(grid.selectedItemPosition) },
+            Triple("L1/R1", "Abas") { switchTab(+1) },
             Triple("START", "Menu") { launcherMenu() },
             Triple("SELECT", "Personalizar") { customizeMenu() },
         )
-        chips.forEachIndexed { i, (button, action, onTap) ->
+        chips.forEach { (button, action, onTap) ->
             val chip = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 isClickable = true
                 isFocusable = false
                 background = getDrawable(R.drawable.chip_ripple)
-                setPadding(dp(6f).toInt(), dp(4f).toInt(), dp(8f).toInt(), dp(4f).toInt())
+                setPadding(dp(6f).toInt(), dp(2f).toInt(), dp(10f).toInt(), dp(2f).toInt())
                 setOnClickListener { onTap() }
             }
             chip.addView(TextView(this).apply {
                 text = button
                 setTextColor(Color.WHITE)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (button.length > 1) 9f else 11f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (button.length > 1) 8f else 10f)
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
-                minWidth = dp(20f).toInt()
-                minHeight = dp(20f).toInt()
-                val pad = if (button.length > 1) dp(6f).toInt() else 0
+                minWidth = dp(18f).toInt()
+                minHeight = dp(18f).toInt()
+                val pad = if (button.length > 1) dp(5f).toInt() else 0
                 setPadding(pad, 0, pad, 0)
                 background = GradientDrawable().apply {
-                    cornerRadius = dp(10f)
+                    cornerRadius = dp(9f)
                     setColor(buttonColor(button))
                 }
             })
             chip.addView(TextView(this).apply {
                 text = action
-                setTextColor(Color.WHITE)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                setPadding(dp(6f).toInt(), 0, 0, 0)
+                setTextColor(0xCCFFFFFF.toInt())
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                setPadding(dp(5f).toInt(), 0, 0, 0)
                 isSingleLine = true
             })
             hints.addView(chip)
+        }
+    }
+
+    // ================================================================ Abas
+
+    private fun availableTabs(): List<Prefs.Tab> = buildList {
+        add(Prefs.Tab.ALL); add(Prefs.Tab.GAMES); add(Prefs.Tab.APPS)
+        if (prefs.pinned.isNotEmpty()) add(Prefs.Tab.FAVORITES)
+    }
+
+    private fun currentTab(): Prefs.Tab = prefs.tab.takeIf { it in availableTabs() } ?: Prefs.Tab.ALL
+
+    /** L1/R1 (ou tocar na aba): troca de aba, em ciclo. */
+    private fun switchTab(direction: Int) {
+        val list = availableTabs()
+        val i = list.indexOf(currentTab())
+        selectTab(list[(i + direction + list.size) % list.size])
+    }
+
+    private fun selectTab(tab: Prefs.Tab) {
+        if (tab == currentTab()) return
+        prefs.tab = tab
+        refreshGrid(null)
+    }
+
+    private fun buildTabs() {
+        tabs.removeAllViews()
+        val accent = prefs.accent.color
+        val hidden = prefs.hidden
+        val current = currentTab()
+        for (tab in availableTabs()) {
+            val selected = tab == current
+            val count = AppRepository.count(allApps, hidden, tab)
+            val label = android.text.SpannableStringBuilder(tab.label).apply {
+                if (allApps.isNotEmpty()) {
+                    val start = length
+                    append("  $count")
+                    setSpan(android.text.style.ForegroundColorSpan(if (selected) 0xB3FFFFFF.toInt() else 0x80FFFFFF.toInt()),
+                        start, length, 0)
+                    setSpan(android.text.style.RelativeSizeSpan(0.85f), start, length, 0)
+                }
+            }
+            tabs.addView(TextView(this).apply {
+                text = label
+                setTextColor(if (selected) Color.WHITE else 0xB3FFFFFF.toInt())
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                typeface = if (selected) android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                else android.graphics.Typeface.DEFAULT
+                gravity = Gravity.CENTER
+                isSingleLine = true
+                isClickable = true
+                isFocusable = false
+                setPadding(dp(14f).toInt(), 0, dp(14f).toInt(), 0)
+                background = if (selected) GradientDrawable().apply {
+                    cornerRadius = dp(20f)
+                    setColor(Color.argb(0x40, Color.red(accent), Color.green(accent), Color.blue(accent)))
+                    setStroke(dp(1.5f).toInt(), accent)
+                } else getDrawable(R.drawable.chip_ripple)
+                setOnClickListener { selectTab(tab) }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36f).toInt()).apply {
+                marginEnd = dp(4f).toInt()
+            })
         }
     }
 
@@ -288,10 +372,10 @@ class MainActivity : Activity() {
             KeyEvent.KEYCODE_BUTTON_START,
             KeyEvent.KEYCODE_MENU -> { onPress(event) { launcherMenu() }; true }
             KeyEvent.KEYCODE_BUTTON_SELECT -> { onPress(event) { customizeMenu() }; true }
-            KeyEvent.KEYCODE_BUTTON_L1 -> { onPress(event, repeat = true) { pageJump(-1) }; true }
-            KeyEvent.KEYCODE_BUTTON_R1 -> { onPress(event, repeat = true) { pageJump(+1) }; true }
-            KeyEvent.KEYCODE_BUTTON_L2 -> { onPress(event, repeat = true) { letterJump(-1) }; true }
-            KeyEvent.KEYCODE_BUTTON_R2 -> { onPress(event, repeat = true) { letterJump(+1) }; true }
+            KeyEvent.KEYCODE_BUTTON_L1 -> { onPress(event) { switchTab(-1) }; true }
+            KeyEvent.KEYCODE_BUTTON_R1 -> { onPress(event) { switchTab(+1) }; true }
+            KeyEvent.KEYCODE_BUTTON_L2 -> { onPress(event, repeat = true) { pageJump(-1) }; true }
+            KeyEvent.KEYCODE_BUTTON_R2 -> { onPress(event, repeat = true) { pageJump(+1) }; true }
             else -> false
         }
         return handled || super.dispatchKeyEvent(event)
@@ -307,27 +391,11 @@ class MainActivity : Activity() {
         grid.requestFocus()
     }
 
-    /** L1/R1: pula uma tela inteira de ícones. */
+    /** L2/R2: pula uma tela inteira de ícones. */
     private fun pageJump(direction: Int) {
         val cols = grid.numColumns.coerceAtLeast(1)
         val rows = (grid.childCount / cols).coerceAtLeast(1)
         select(grid.selectedItemPosition.coerceAtLeast(0) + direction * cols * rows)
-    }
-
-    /** L2/R2: pula para a próxima/anterior letra inicial. */
-    private fun letterJump(direction: Int) {
-        if (adapter.count == 0) return
-        fun letter(i: Int) = adapter.itemOrNull(i)?.label?.firstOrNull()?.uppercaseChar() ?: ' '
-        var i = grid.selectedItemPosition.coerceAtLeast(0)
-        val current = letter(i)
-        if (direction > 0) {
-            while (i < adapter.count - 1 && letter(i) == current) i++
-        } else {
-            while (i > 0 && letter(i) == current) i--
-            val target = letter(i)
-            while (i > 0 && letter(i - 1) == target) i--
-        }
-        select(i)
     }
 
     // ================================================================ Apps
@@ -336,10 +404,12 @@ class MainActivity : Activity() {
         if (loading) { reloadPending = true; return }
         loading = true
         dirty = false
+        val px = iconPx()
         worker.execute {
-            val apps = AppRepository.queryAll(this, prefs)
+            val apps = AppRepository.queryAll(this, prefs, px)
             main.post {
                 loading = false
+                loadedIconPx = px
                 allApps = apps
                 refreshGrid()
                 if (reloadPending) { reloadPending = false; loadApps() }
@@ -348,10 +418,12 @@ class MainActivity : Activity() {
     }
 
     private fun refreshGrid(keep: ComponentName? = adapter.itemOrNull(grid.selectedItemPosition)?.component) {
-        val visible = AppRepository.visible(allApps, prefs)
+        val tab = currentTab()
+        val visible = AppRepository.visible(allApps, prefs, tab)
         adapter.submit(visible)
-        empty.visibility = if (visible.isEmpty()) View.VISIBLE else View.GONE
-        count.text = visible.size.toString()
+        empty.setText(if (tab == Prefs.Tab.GAMES) R.string.no_games else R.string.loading_empty)
+        empty.visibility = if (visible.isEmpty() && allApps.isNotEmpty()) View.VISIBLE else View.GONE
+        buildTabs()
         if (visible.isNotEmpty()) select(adapter.indexOf(keep).takeIf { it >= 0 } ?: 0)
     }
 
@@ -382,6 +454,9 @@ class MainActivity : Activity() {
                     prefs.togglePin(app.component); loadApps()
                 },
                 MenuSheet.Row(getString(R.string.rename)) { renameDialog(app) },
+                MenuSheet.Row(getString(if (app.game) R.string.mark_app else R.string.mark_game)) {
+                    prefs.setGame(app.component, !app.game, app.autoGame); loadApps()
+                },
                 MenuSheet.Row(getString(R.string.hide)) {
                     prefs.hide(app.component); refreshGrid(null)
                     toast(getString(R.string.hide_toast, app.label))
@@ -581,6 +656,9 @@ class MainActivity : Activity() {
         wallpaper.setImageBitmap(bmp)
         wallpaper.visibility = if (bmp != null) View.VISIBLE else View.GONE
         dim.visibility = wallpaper.visibility
+        adapter.shadow = bmp != null
+        adapter.notifyDataSetChanged()
+        updateFade()
     }
 
     // ================================================================ Util

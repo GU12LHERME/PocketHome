@@ -7,7 +7,6 @@ import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
-import android.os.Build
 import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
@@ -111,11 +110,8 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         dialog.window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             setLayout(width, height)
-            setDimAmount(0.6f)
-            if (Build.VERSION.SDK_INT >= 31) {
-                addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                attributes = attributes.apply { blurBehindRadius = dp(20) }
-            }
+            // Sem desfoque atrás: em alguns aparelhos ele deixa a abertura do menu lenta.
+            setDimAmount(0.65f)
         }
         dialog.setOnCancelListener { onCancel?.invoke() }
         dialog.setOnKeyListener { d, keyCode, event -> handleKey(d, keyCode, event) }

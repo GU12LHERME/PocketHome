@@ -5,7 +5,7 @@
     android:gravity="center_horizontal"
     android:orientation="vertical"
     android:paddingHorizontal="4dp"
-    android:paddingTop="10dp"
+    android:paddingTop="8dp"
     android:paddingBottom="6dp">
 
     <FrameLayout
@@ -33,13 +33,11 @@
         android:id="@+id/label"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="6dp"
         android:ellipsize="end"
-        android:gravity="top|center_horizontal"
-        android:lines="2"
-        android:shadowColor="#CC000000"
-        android:shadowDy="1"
-        android:shadowRadius="4"
+        android:gravity="center_horizontal"
+        android:includeFontPadding="false"
+        android:lines="1"
         android:textColor="@color/text"
         android:textSize="13sp" />
 </LinearLayout>

@@ -16,8 +16,8 @@ Launcher simples em grade para o **Retroid Pocket 6**, feito para ser usado só 
 | X ou Y (ou toque longo no app) | Opções do app: fixar, renomear, ocultar, informações, desinstalar |
 | START (ou tocar na engrenagem) | Menu: personalizar, papel de parede, apps ocultos, configurações |
 | SELECT (ou segurar a engrenagem) | Personalizar |
-| L1 / R1 | Pular uma tela de ícones |
-| L2 / R2 | Pular para a próxima/anterior letra |
+| L1 / R1 | Trocar de aba (Todos, Jogos, Apps, Favoritos) |
+| L2 / R2 | Pular uma tela de ícones |
 
 ## Personalização
 
@@ -31,7 +31,14 @@ Tudo pelo controle, em START → Personalizar (ou SELECT):
 - Mostrar/ocultar nomes e dicas dos botões
 - Animações liga/desliga
 - Botão de confirmar A (Xbox) ou B (Nintendo)
-- Por app: fixar no início, renomear e ocultar
+- Por app: fixar no início, renomear, ocultar e marcar como jogo/app
+
+## Abas
+
+Os apps são separados em **Todos**, **Jogos**, **Apps** e **Favoritos** (os fixados).
+Jogos são detectados pela categoria do Android e por nomes de emuladores conhecidos
+(RetroArch, Dolphin, PPSSPP, AetherSX2/NetherSX2, DuckStation, Yuzu/Sudachi/Citron/Eden, GameHub, Winlator...).
+Se algum ficar na aba errada: X → Marcar como jogo / Marcar como app.
 
 ## Instalar e definir como padrão
 

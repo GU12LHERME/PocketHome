@@ -37,11 +37,15 @@ class Prefs(context: Context) {
     }
 
     enum class Spacing(val label: String, val dp: Int) {
-        COMPACT("Compacto", 2), NORMAL("Normal", 14), WIDE("Amplo", 30)
+        COMPACT("Compacto", 0), NORMAL("Normal", 6), WIDE("Amplo", 20)
     }
 
     enum class TextSize(val label: String, val sp: Float) {
         SMALL("Pequeno", 11f), MEDIUM("Médio", 13f), LARGE("Grande", 15f)
+    }
+
+    enum class Tab(val label: String) {
+        ALL("Todos"), GAMES("Jogos"), APPS("Apps"), FAVORITES("Favoritos")
     }
 
     enum class Dim(val label: String, val alpha: Int) {
@@ -77,6 +81,10 @@ class Prefs(context: Context) {
     var showHints: Boolean
         get() = sp.getBoolean(KEY_HINTS, true)
         set(v) = sp.edit().putBoolean(KEY_HINTS, v).apply()
+
+    var tab: Tab
+        get() = enumOr(KEY_TAB, Tab.ALL)
+        set(v) = putEnum(KEY_TAB, v)
 
     var spacing: Spacing
         get() = enumOr(KEY_SPACING, Spacing.NORMAL)
@@ -128,6 +136,25 @@ class Prefs(context: Context) {
     fun hide(c: ComponentName) {
         hidden = hidden + c.flattenToString()
         pinned = pinned - c.flattenToString()
+    }
+
+    // Jogo ou app: detecção automática, com correção manual por app.
+    var forcedGames: Set<String>
+        get() = sp.getStringSet(KEY_FORCED_GAMES, emptySet())!!.toSet()
+        set(v) = sp.edit().putStringSet(KEY_FORCED_GAMES, v).apply()
+
+    var forcedApps: Set<String>
+        get() = sp.getStringSet(KEY_FORCED_APPS, emptySet())!!.toSet()
+        set(v) = sp.edit().putStringSet(KEY_FORCED_APPS, v).apply()
+
+    /** Marca como jogo ou app; se coincidir com a detecção automática, remove a correção. */
+    fun setGame(c: ComponentName, game: Boolean, auto: Boolean) {
+        val k = c.flattenToString()
+        var g = forcedGames - k
+        var a = forcedApps - k
+        if (game != auto) { if (game) g = g + k else a = a + k }
+        forcedGames = g
+        forcedApps = a
     }
 
     fun customLabel(c: ComponentName): String? = sp.getString("label:" + c.flattenToString(), null)
@@ -185,7 +212,10 @@ class Prefs(context: Context) {
         private const val KEY_SORT = "sort"
         private const val KEY_LABELS = "show_labels"
         private const val KEY_HINTS = "show_hints"
-        private const val KEY_SPACING = "spacing"
+        private const val KEY_SPACING = "spacing2"
+        private const val KEY_TAB = "tab"
+        private const val KEY_FORCED_GAMES = "forced_games"
+        private const val KEY_FORCED_APPS = "forced_apps"
         private const val KEY_TEXT_SIZE = "text_size"
         private const val KEY_COLS_PORTRAIT = "cols_portrait"
         private const val KEY_COLS_LANDSCAPE = "cols_landscape"

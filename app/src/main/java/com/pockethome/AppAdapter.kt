@@ -3,7 +3,10 @@ package com.pockethome
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.drawable.Drawable
+import android.content.pm.ApplicationInfo
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -11,6 +14,8 @@ import android.widget.AbsListView
 import android.widget.BaseAdapter
 import android.widget.ImageView
 import android.widget.TextView
+import java.io.File
+import java.security.MessageDigest
 import java.text.Collator
 import java.util.concurrent.ConcurrentHashMap
 
@@ -19,54 +24,119 @@ data class AppEntry(
     val originalLabel: String,
     val label: String,
     val component: ComponentName,
-    val icon: Drawable,
+    val icon: Bitmap,
     val pinned: Boolean,
+    /** Detecção automática (categoria do Android ou emulador conhecido). */
+    val autoGame: Boolean,
+    /** Resultado final, já com a correção manual do usuário. */
+    val game: Boolean,
 )
 
 object AppRepository {
-    // Cache de ícones e nomes: carregar ícone é a parte lenta, então só recarrega o que mudou.
-    private val iconCache = ConcurrentHashMap<String, Drawable>()
+    /*
+     * Desempenho: os ícones do Android (adaptativos) são caros de desenhar a cada quadro,
+     * principalmente com dezenas na tela. Aqui cada ícone é desenhado UMA vez num bitmap do
+     * tamanho exato e guardado em memória e em disco (cache/icons). Nas próximas aberturas
+     * o launcher só lê os PNGs prontos, sem consultar o ícone de cada app.
+     */
+    private val bitmapCache = ConcurrentHashMap<String, Bitmap>()
     private val labelCache = ConcurrentHashMap<String, String>()
+
+    /** Trechos de nome de pacote de emuladores e frontends comuns. */
+    private val GAME_HINTS = listOf(
+        "retroarch", "dolphin", "ppsspp", "aethersx2", "nethersx2", "duckstation", "yuzu", "sudachi",
+        "citron", "eden", "torzu", "skyline", "strato", "citra", "lime3ds", "azahar", "mupen64", "melonds",
+        "drastic", "redream", "flycast", "vita3k", "winlator", "gamehub", "daijishou", "es_de", "mgba",
+        "lemuroid", "pizzaboy", "snes9x", "mame", "scummvm", "ryujinx", "cemu", "xemu", "emulator",
+        "emu.", ".emu", "playstation", "nintendo", "steamlink", "moonlight", "xcloud", "geforcenow",
+    )
 
     fun invalidate(packageName: String?) {
         if (packageName == null) {
-            iconCache.clear(); labelCache.clear(); return
+            bitmapCache.clear(); labelCache.clear(); return
         }
-        iconCache.keys.removeAll { it.startsWith("$packageName/") }
+        bitmapCache.keys.removeAll { it.startsWith("$packageName/") }
         labelCache.keys.removeAll { it.startsWith("$packageName/") }
     }
 
-    /** Todos os apps abríveis (inclui ocultos), sem o próprio launcher. */
-    fun queryAll(context: Context, prefs: Prefs): List<AppEntry> {
+    /** Todos os apps abríveis (inclui ocultos), sem o próprio launcher. Roda fora da thread principal. */
+    fun queryAll(context: Context, prefs: Prefs, iconPx: Int): List<AppEntry> {
         val pm = context.packageManager
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val pinned = prefs.pinned.toSet()
-        return pm.queryIntentActivities(intent, 0)
+        val forcedGames = prefs.forcedGames
+        val forcedApps = prefs.forcedApps
+        val dir = File(context.cacheDir, "icons").apply { mkdirs() }
+        val usedFiles = HashSet<String>()
+
+        val result = pm.queryIntentActivities(intent, 0)
             .asSequence()
             .filter { it.activityInfo.packageName != context.packageName }
+            .distinctBy { ComponentName(it.activityInfo.packageName, it.activityInfo.name) }
             .map { ri ->
                 val info = ri.activityInfo
+                val ai = info.applicationInfo
                 val component = ComponentName(info.packageName, info.name)
                 val key = component.flattenToString()
-                val original = labelCache.getOrPut(key) { ri.loadLabel(pm).toString().trim() }
+                // A data do APK muda quando o app é atualizado: vira parte da chave do cache.
+                val stamp = runCatching { File(ai.sourceDir).lastModified() }.getOrDefault(0L)
+                val cacheKey = "$key|$stamp|$iconPx"
+                val fileName = sha1(cacheKey) + ".png"
+                usedFiles += fileName
+
+                val icon = bitmapCache[cacheKey] ?: run {
+                    val file = File(dir, fileName)
+                    val bmp = (if (file.exists()) BitmapFactory.decodeFile(file.path) else null)
+                        ?: render(ri.loadIcon(pm), iconPx).also { b ->
+                            runCatching { file.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+                        }
+                    bitmapCache.keys.removeAll { it.startsWith("$key|") }
+                    bitmapCache[cacheKey] = bmp
+                    bmp
+                }
+                val original = labelCache.getOrPut("$key|$stamp") { ri.loadLabel(pm).toString().trim() }
+                val autoGame = isGameAuto(ai)
                 AppEntry(
                     originalLabel = original,
                     label = prefs.customLabel(component) ?: original,
                     component = component,
-                    icon = iconCache.getOrPut(key) { ri.loadIcon(pm) },
+                    icon = icon,
                     pinned = key in pinned,
+                    autoGame = autoGame,
+                    game = key in forcedGames || (autoGame && key !in forcedApps),
                 )
             }
-            .distinctBy { it.component }
             .toList()
+
+        // Apaga do disco ícones de apps removidos ou de tamanhos antigos.
+        dir.listFiles()?.forEach { if (it.name !in usedFiles) it.delete() }
+        return result
     }
 
-    /** Lista para a grade: sem ocultos, fixados primeiro (na ordem em que foram fixados), resto pela ordenação escolhida. */
-    fun visible(all: List<AppEntry>, prefs: Prefs): List<AppEntry> {
+    private fun isGameAuto(ai: ApplicationInfo): Boolean {
+        if (ai.category == ApplicationInfo.CATEGORY_GAME) return true
+        @Suppress("DEPRECATION")
+        if (ai.flags and ApplicationInfo.FLAG_IS_GAME != 0) return true
+        val pkg = ai.packageName.lowercase()
+        return GAME_HINTS.any { it in pkg }
+    }
+
+    private fun render(d: android.graphics.drawable.Drawable, px: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        d.setBounds(0, 0, px, px)
+        d.draw(Canvas(bmp))
+        return bmp
+    }
+
+    private fun sha1(s: String): String =
+        MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
+
+    /** Apps de uma aba: sem ocultos, fixados primeiro, resto pela ordenação escolhida. */
+    fun visible(all: List<AppEntry>, prefs: Prefs, tab: Prefs.Tab): List<AppEntry> {
         val hidden = prefs.hidden
         val pinOrder = prefs.pinned
         val collator = Collator.getInstance().apply { strength = Collator.PRIMARY }
-        val shown = all.filter { it.component.flattenToString() !in hidden }
+        val shown = all.filter { it.component.flattenToString() !in hidden && inTab(it, tab) }
         val pinned = shown.filter { it.pinned }.sortedBy { pinOrder.indexOf(it.component.flattenToString()) }
         val alpha = Comparator<AppEntry> { a, b -> collator.compare(a.label, b.label) }
         val sort = prefs.sort
@@ -79,6 +149,16 @@ object AppRepository {
             }
         )
         return pinned + rest
+    }
+
+    fun count(all: List<AppEntry>, hidden: Set<String>, tab: Prefs.Tab) =
+        all.count { it.component.flattenToString() !in hidden && inTab(it, tab) }
+
+    private fun inTab(app: AppEntry, tab: Prefs.Tab) = when (tab) {
+        Prefs.Tab.ALL -> true
+        Prefs.Tab.GAMES -> app.game
+        Prefs.Tab.APPS -> !app.game
+        Prefs.Tab.FAVORITES -> app.pinned
     }
 
     fun sortedByName(all: List<AppEntry>): List<AppEntry> {
@@ -95,6 +175,7 @@ class AppAdapter(context: Context) : BaseAdapter() {
     var iconPx = (64 * density).toInt()
     var textSizeSp = 13f
     var showLabels = true
+    var shadow = false
     var accent = 0
     var animations = true
     var selected = -1
@@ -116,31 +197,46 @@ class AppAdapter(context: Context) : BaseAdapter() {
         val icon: ImageView = view.findViewById(R.id.icon)
         val label: TextView = view.findViewById(R.id.label)
         val pin: View = view.findViewById(R.id.pin)
+        var boundIconPx = -1
+        var boundTextSp = -1f
+        var boundShadow: Boolean? = null
     }
 
     override fun getView(pos: Int, convertView: View?, parent: ViewGroup): View {
-        val view = convertView ?: inflater.inflate(R.layout.item_app, parent, false).also { it.tag = Holder(it) }
+        val view = convertView ?: inflater.inflate(R.layout.item_app, parent, false).also {
+            it.tag = Holder(it)
+            it.layoutParams = AbsListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
         val h = view.tag as Holder
         val app = items[pos]
-        val sizePx = iconPx
 
-        if (view.layoutParams !is AbsListView.LayoutParams) {
-            view.layoutParams = AbsListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        // Só mexe no layout quando algo realmente mudou (evita relayout a cada rolagem).
+        if (h.boundIconPx != iconPx) {
+            h.icon.layoutParams = h.icon.layoutParams.apply { width = iconPx; height = iconPx }
+            h.boundIconPx = iconPx
         }
-        if (h.icon.layoutParams.width != sizePx) {
-            h.icon.layoutParams = h.icon.layoutParams.apply { width = sizePx; height = sizePx }
+        if (h.boundTextSp != textSizeSp) {
+            h.label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, textSizeSp)
+            h.boundTextSp = textSizeSp
         }
-        h.label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, textSizeSp)
-        h.icon.setImageDrawable(app.icon)
+        if (h.boundShadow != shadow) {
+            // Sombra no texto só com papel de parede (desenhar sombra custa).
+            if (shadow) h.label.setShadowLayer(4f * density, 0f, density, 0xCC000000.toInt())
+            else h.label.setShadowLayer(0f, 0f, 0f, 0)
+            h.boundShadow = shadow
+        }
+        h.icon.setImageBitmap(app.icon)
         h.label.visibility = if (showLabels) View.VISIBLE else View.GONE
         h.label.text = app.label
         h.pin.visibility = if (app.pinned) View.VISIBLE else View.GONE
         if (app.pinned) h.pin.background.mutate().setTint(accent)
 
         val scale = if (animations && pos == selected) SELECTED_SCALE else 1f
-        view.animate().cancel()
-        view.scaleX = scale
-        view.scaleY = scale
+        if (view.scaleX != scale) {
+            view.animate().cancel()
+            view.scaleX = scale
+            view.scaleY = scale
+        }
         view.contentDescription = app.label
         return view
     }
