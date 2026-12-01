@@ -106,11 +106,11 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: false
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none -memory 3072
           script: |
             adb install -r "$(ls apk/PocketHome-*.apk | head -1)"
             adb logcat -c
-            adb shell am start -W -n com.pockethome/.MainActivity
+            adb shell am start -n com.pockethome/.MainActivity
             sleep 6
             for k in 20 20 22 22 96 4 103 103 102 108 4 109 4 99 4 19 19 21 22 96 4; do adb shell input keyevent $k; sleep 0.6; done
             adb shell settings put system accelerometer_rotation 0
