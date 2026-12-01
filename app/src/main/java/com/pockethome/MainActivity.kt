@@ -105,6 +105,12 @@ class MainActivity : Activity() {
         tabs.isFocusableInTouchMode = false
         tabs.defaultFocusHighlightEnabled = false
         tabs.setOnFocusChangeListener { _, _ -> buildTabs() }
+        // A largura da barra mudou (girar a tela): refaz as abas para caberem no espaço novo.
+        tabsScroll.isHorizontalFadingEdgeEnabled = true
+        tabsScroll.setFadingEdgeLength(dp(28f).toInt())
+        tabsScroll.addOnLayoutChangeListener { _, l, _, r, _, oldL, _, oldR, _ ->
+            if (r - l > 0 && r - l != oldR - oldL) tabs.post { buildTabs() }
+        }
         hud = findViewById(R.id.hud)
         ambient = findViewById(R.id.ambient)
         waves = findViewById(R.id.waves)
@@ -591,6 +597,7 @@ class MainActivity : Activity() {
         val accent = prefs.accent.color
         val current = currentTab()
         var selectedView: View? = null
+        val views = ArrayList<TextView>()
         for (tab in availableTabs()) {
             val selected = tab == current
             val count = tabCounts[tab] ?: 0
@@ -620,16 +627,40 @@ class MainActivity : Activity() {
                 setOnClickListener { selectTab(tab) }
             }
             if (selected) selectedView = v
+            views += v
             tabs.addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36f).toInt()).apply {
                 marginEnd = dp(4f).toInt()
             })
         }
+        fitTabs(views)
         // Com muitas abas, rola a barra para a aba atual ficar visível, e desliza o destaque até ela.
         val target = selectedView
         tabs.post {
             moveTabIndicator(target)
             target?.let { v -> tabsScroll.smoothScrollTo((v.left - dp(48f).toInt()).coerceAtLeast(0), 0) }
         }
+    }
+
+    /**
+     * Faz todas as abas caberem na barra: primeiro diminui o espaço em volta do texto
+     * (de 14 até 6 dp) e, se ainda faltar, reduz um pouco a letra (até 12,5 sp). Antes a última
+     * aba ficava cortada na borda. Se nem assim couber, a barra rola e a borda esmaece.
+     */
+    private fun fitTabs(views: List<TextView>) {
+        val avail = tabsScroll.width - tabsScroll.paddingLeft - tabsScroll.paddingRight
+        if (avail <= 0 || views.isEmpty()) return
+        val n = views.size
+        val margins = n * dp(4f)
+        val minPad = dp(6f); val maxPad = dp(14f)
+        val text = views.sumOf { android.text.Layout.getDesiredWidth(it.text, it.paint).toDouble() }.toFloat()
+        var pad = (avail - text - margins) / (2 * n)
+        if (pad < minPad) {
+            val scale = ((avail - margins - 2 * n * minPad) / text).coerceIn(12.5f / 15f, 1f)
+            views.forEach { it.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f * scale) }
+            pad = minPad
+        }
+        val p = pad.coerceIn(minPad, maxPad).toInt()
+        views.forEach { it.setPadding(p, 0, p, 0) }
     }
 
     /** Desliza (ou coloca direto, sem animações) o destaque até a aba [v]. */
@@ -720,6 +751,7 @@ class MainActivity : Activity() {
         val systemAnim = runCatching {
             android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE)
         }.getOrDefault(1f)
+        waves.fps = if (prefs.waves60) 60 else 30
         waves.running = prefs.animations && !power.isPowerSaveMode && systemAnim > 0f && hasWindowFocusOrResumed()
     }
 

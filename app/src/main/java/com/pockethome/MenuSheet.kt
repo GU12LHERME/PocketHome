@@ -92,11 +92,12 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         val idx = shown?.rows?.indexOf(row) ?: 0
         navFrom = reopenCurrent?.let { Entry(it, idx.coerceAtLeast(0)) }
         shownThisAction = false
-        if (row.closeOnClick) closeDialog()
+        // A janela só fecha depois da ação, e só se ela não abriu outro menu: ir de um menu para
+        // outro troca o conteúdo da mesma janela (fechar e abrir outra fazia a tela piscar escuro).
         row.action(handle)
         navFrom = null
-        // A opção fechou o menu e não abriu outro (ex.: abriu um app): esquece o histórico.
-        if (row.closeOnClick && !shownThisAction) backStack.clear()
+        // A opção não abriu outro menu (ex.: abriu um app): fecha e esquece o histórico.
+        if (row.closeOnClick && !shownThisAction) { closeDialog(); backStack.clear() }
     }
 
     private fun reshow(s: Shown, focus: Int) {
@@ -193,7 +194,9 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         )
         val height = minOf(card.measuredHeight, maxH)
 
-        closeDialog()
+        // Já há um menu aberto: troca só o conteúdo da mesma janela (sem piscar).
+        val reuse = current?.takeIf { it.isShowing && !activity.isFinishing && !activity.isDestroyed }
+        if (reuse == null) closeDialog()
         pressedHere.clear()
         if (!backing) navFrom?.let { backStack.addLast(it) }
         navFrom = null
@@ -202,7 +205,15 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         shown = now
         shownViews = rowViews
         reopenCurrent = reopen ?: { f -> reshow(now, f) }
-        val dialog = Dialog(activity, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar)
+        val dialog = reuse ?: Dialog(activity, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar)
+        if (reuse != null) {
+            // Vindo de um campo de texto (renomear), o teclado não deve ficar aberto.
+            reuse.window?.let { w ->
+                activity.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+                    ?.hideSoftInputFromWindow(w.decorView.windowToken, 0)
+                w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_UNSPECIFIED)
+            }
+        }
         dialog.setContentView(card)
         dialog.window?.apply {
             // Sem a animação padrão de janela: ela deixava o menu anterior "fantasma" na tela
@@ -221,22 +232,29 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         dialog.setOnDismissListener { if (current === dialog || current == null) Diag.menuOpen = false }
         dialog.setOnKeyListener { d, keyCode, event -> handleKey(d, keyCode, event) }
         // A tela pode ter fechado enquanto algo carregava em segundo plano: não abre o menu.
-        if (activity.isFinishing || activity.isDestroyed) return dialog
-        try {
-            dialog.show()
-        } catch (e: android.view.WindowManager.BadTokenException) {
-            Diag.error("Menu", "não abriu (tela fechada)", e)
-            return dialog
+        if (reuse == null) {
+            if (activity.isFinishing || activity.isDestroyed) return dialog
+            try {
+                dialog.show()
+            } catch (e: android.view.WindowManager.BadTokenException) {
+                Diag.error("Menu", "não abriu (tela fechada)", e)
+                return dialog
+            }
         }
         current = dialog
         Diag.menuOpen = true
-        // Primeiro menu: surge com leve zoom. Entre menus (ir/voltar): só um esmaecer rápido.
+        // Abrir o menu: surge com leve zoom e esmaecer. Entre menus (ir/voltar): o conteúdo
+        // troca na mesma janela com um zoom mínimo, sem ficar transparente (não escurece a tela).
         if (animate && prefs.animations) {
-            val firstLevel = backStack.isEmpty()
-            card.alpha = 0f
-            if (firstLevel) { card.scaleX = 0.95f; card.scaleY = 0.95f }
-            card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(if (firstLevel) 170 else 110)
-                .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).withLayer().start()
+            if (reuse == null) {
+                card.alpha = 0f; card.scaleX = 0.95f; card.scaleY = 0.95f
+                card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(170)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).withLayer().start()
+            } else {
+                card.scaleX = 0.98f; card.scaleY = 0.98f
+                card.animate().scaleX(1f).scaleY(1f).setDuration(120)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).start()
+            }
         }
         // Em tela cheia, abrir um menu fazia as barras do sistema reaparecerem.
         if (prefs.fullscreen && Build.VERSION.SDK_INT >= 30) dialog.window?.insetsController?.let { c ->
@@ -405,7 +423,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
             visibility = if (row.value != null) View.VISIBLE else View.GONE
             setTextColor(accent)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-            maxLines = 1
+            maxLines = 2
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
         val switch = row.toggle?.let { on -> SwitchView(activity, accent).apply { setChecked(on, animate = false) } }
@@ -459,7 +477,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         }
         fun tint(a: Int) = Color.argb(a, Color.red(accent), Color.green(accent), Color.blue(accent))
         return StateListDrawable().apply {
-            setEnterFadeDuration(70)
+            setEnterFadeDuration(0)
             setExitFadeDuration(0)
             addState(intArrayOf(android.R.attr.state_pressed), shape(tint(0x55), accent))
             addState(intArrayOf(android.R.attr.state_focused), shape(tint(0x2E), accent))
@@ -550,7 +568,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
             if (stroke) setStroke(dp(2), accent)
         }
         return StateListDrawable().apply {
-            setEnterFadeDuration(70)
+            setEnterFadeDuration(0)
             setExitFadeDuration(0)
             addState(intArrayOf(android.R.attr.state_pressed), shape(0x55, true))
             addState(intArrayOf(android.R.attr.state_focused), shape(0x2E, true))
@@ -571,7 +589,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
     private fun handleKey(d: android.content.DialogInterface, keyCode: Int, event: KeyEvent): Boolean {
         val confirm = if (prefs.confirmWithB) KeyEvent.KEYCODE_BUTTON_B else KeyEvent.KEYCODE_BUTTON_A
         val back = if (prefs.confirmWithB) KeyEvent.KEYCODE_BUTTON_A else KeyEvent.KEYCODE_BUTTON_B
-        val ours = keyCode == confirm || keyCode == back ||
+        val ours = keyCode == confirm || keyCode == back || keyCode == KeyEvent.KEYCODE_BACK ||
             keyCode == KeyEvent.KEYCODE_BUTTON_START || keyCode == KeyEvent.KEYCODE_BUTTON_SELECT
         if (!ours) return false
         if (event.action == KeyEvent.ACTION_DOWN) {
@@ -581,7 +599,8 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         if (event.action != KeyEvent.ACTION_UP || !pressedHere.remove(keyCode)) return true
         when (keyCode) {
             confirm -> (d as? Dialog)?.currentFocus?.performClick()
-            else -> d.cancel()
+            // Voltar: menu anterior na mesma janela; sem menu anterior, fecha.
+            else -> if (backStack.isNotEmpty()) back() else d.cancel()
         }
         return true
     }

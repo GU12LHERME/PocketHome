@@ -101,7 +101,7 @@ internal fun MainActivity.launcherMenu(focus: Int = 1) {
     val hiddenCount = prefs.hidden.size
     val rows = buildList {
         add(MenuSheet.Row("Launcher", header = true))
-        add(MenuSheet.Row(getString(R.string.customize), value = prefs.currentTheme()?.label ?: "Personalizado",
+        add(MenuSheet.Row(getString(R.string.customize), value = prefs.currentTheme()?.let { "Tema ${it.label}" },
             submenu = true, icon = R.drawable.ic_m_tune) { customizeMenu() })
         add(MenuSheet.Row(getString(R.string.hidden_apps), value = if (hiddenCount > 0) "$hiddenCount ocultos" else "Nenhum",
             submenu = true, icon = R.drawable.ic_m_eyeoff) { hiddenAppsDialog() })
@@ -137,16 +137,35 @@ internal enum class CustomSection(val title: String, val icon: Int) {
 }
 
 /** Personalizar: tela inicial com os grupos e um resumo do que está escolhido em cada um. */
+internal fun MainActivity.waveColorShort() = when (prefs.waveColor) {
+    Prefs.WaveColor.ACCENT -> "na cor de destaque"
+    Prefs.WaveColor.MONTH -> "na cor do mês"
+    Prefs.WaveColor.WHITE -> "brancas"
+}
+
 internal fun MainActivity.customizeMenu(focus: Int = 0) {
     val colsLabel = { n: Int -> if (n == 0) "auto" else "$n" }
     val shownTabs = Category.entries.count { it.name !in prefs.hiddenTabs && (tabCounts[it.name] ?: 0) > 0 }
-    fun summary(s: CustomSection) = when (s) {
-        CustomSection.THEME -> "${prefs.currentTheme()?.label ?: "Personalizado"} · ${prefs.accent.label}"
-        CustomSection.BACKGROUND -> (if (prefs.waves) "Ondas" else "Sem ondas") +
-            (if (prefs.wallpaperUri != null) " · papel de parede" else " · ${prefs.background.label}")
-        CustomSection.ICONS -> "${prefs.iconShape.label} · ${prefs.iconSize.label}"
-        CustomSection.GRID -> "Colunas ${colsLabel(prefs.columnsPortrait)} / ${colsLabel(prefs.columnsLandscape)} · ${prefs.spacing.label}"
-        CustomSection.TABS -> "$shownTabs abas · ${prefs.sort.label}"
+    // Resumo curto (cabe numa linha do cartão) do que cada grupo controla de fato.
+    fun summary(s: CustomSection): String = when (s) {
+        CustomSection.THEME -> prefs.currentTheme()?.let { "Tema ${it.label}" }
+            ?: "Destaque ${prefs.accent.label.lowercase()} · fundo ${prefs.background.label.lowercase()}"
+        CustomSection.BACKGROUND -> {
+            val wavesPart = if (!prefs.waves) "Sem ondas" else "Ondas ${waveColorShort()}"
+            when {
+                prefs.wallpaperUri != null -> "Papel de parede · $wavesPart"
+                prefs.waves -> "$wavesPart · ${if (prefs.waves60) 60 else 30} fps"
+                else -> wavesPart
+            }
+        }
+        CustomSection.ICONS -> "${prefs.iconSize.label}s, ${prefs.iconShape.label.lowercase()}" +
+            if (prefs.showLabels) "" else " · sem nomes"
+        CustomSection.GRID -> {
+            val p = prefs.columnsPortrait; val l = prefs.columnsLandscape
+            if (p == 0 && l == 0) "Colunas automáticas"
+            else "Colunas: ${colsLabel(p)} em pé, ${colsLabel(l)} deitado"
+        }
+        CustomSection.TABS -> "$shownTabs abas · ${prefs.sort.label.lowercase()}"
         CustomSection.CONTROLS -> "Confirmar com ${confirmLabel()}"
     }
     val rows = CustomSection.entries.map { sec ->
@@ -187,7 +206,8 @@ internal fun MainActivity.customizeSection(sec: CustomSection, focus: Int = 0) {
         }
         CustomSection.BACKGROUND -> {
             toggleRow("Ondas (estilo XMB)", R.drawable.ic_m_waves, { prefs.waves }) { prefs.waves = it }
-            choiceRow("Cor das ondas", R.drawable.ic_m_waves, Prefs.WaveColor.entries, prefs.waveColor, { it.label }) { prefs.waveColor = it }
+            choiceRow("Cor das ondas", R.drawable.ic_m_palette, Prefs.WaveColor.entries, prefs.waveColor, { it.label }) { prefs.waveColor = it }
+            toggleRow("Ondas a 60 fps (mais suaves)", R.drawable.ic_m_anim, { prefs.waves60 }) { prefs.waves60 = it }
             rows += MenuSheet.Row(getString(R.string.choose_wallpaper), icon = R.drawable.ic_m_image) { pickWallpaper() }
             if (prefs.wallpaperUri != null) {
                 rows += MenuSheet.Row(getString(R.string.remove_wallpaper), icon = R.drawable.ic_m_delete) { removeWallpaper() }

@@ -14,7 +14,7 @@ Launcher simples em grade para o **Retroid Pocket 6**, feito para ser usado só 
 | Direcional / analógico | Mover a seleção |
 | A (ou B no modo Nintendo) | Abrir o app |
 | X ou Y (ou toque longo no app) | Opções do app: fixar, renomear, ocultar, informações, desinstalar |
-| START (ou tocar na engrenagem) | Menu: personalizar, papel de parede, apps ocultos, configurações |
+| START (ou tocar na engrenagem) | Menu: personalizar, apps ocultos, diagnóstico, configurações |
 | SELECT (ou segurar a engrenagem) | Personalizar |
 | L1 / R1 (ou deslizar o dedo para o lado) | Trocar de aba (categorias) |
 | Direcional ↑ na primeira linha | Vai para a barra de abas (←/→ trocam, A ou ↓ voltam) |
@@ -27,7 +27,7 @@ Tudo pelo controle, em START → Personalizar (ou SELECT). Os menus são cartõe
 - **Temas prontos**: Padrão, AMOLED, Meia-noite, Oceano, Floresta, Vinho, Pôr do sol, Café, Retrô, Neon, Ardósia e Carmim
 
 - Formato dos ícones: original, quadrado arredondado, squircle ou círculo; sombra nos ícones
-- Fundo animado com ondas estilo XMB (PS3/PSP), leve: 30 fps, pausa fora da tela e na economia de bateria
+- Fundo animado com ondas estilo XMB (PS3/PSP), 30 fps (ou 60 fps, mais suave), sempre no ritmo da tela; pausa fora da tela e na economia de bateria
 - Fundo dinâmico: brilho na cor do app selecionado ou do papel de parede
 - Fileira "Continuar" com os últimos apps abertos (aba Todos)
 - Tamanho dos ícones (pequeno a enorme)
@@ -45,7 +45,7 @@ Tudo pelo controle, em START → Personalizar (ou SELECT). Os menus são cartõe
 Os apps são separados por gênero, cada um numa aba (L1/R1 ou toque):
 **Todos, Favoritos, Jogos, Emuladores, Social, Vídeo, Música, Fotos, Produtividade, Finanças,
 Compras, Mapas e transporte, Governo, Ferramentas e Outros**. Abas sem apps não aparecem, e dá para
-esconder as que não quiser em Personalizar → Abas.
+esconder as que não quiser em Personalizar → Abas e ordem.
 
 A categoria vem da que o app declara ao Android e de nomes conhecidos (emuladores, bancos, apps do
 governo, lojas...). Se algum ficar no lugar errado: X → Categoria.

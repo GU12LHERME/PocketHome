@@ -7,7 +7,6 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Shader
-import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.View
 import kotlin.math.PI
@@ -19,7 +18,8 @@ import kotlin.math.sin
  *
  * Feito para ser leve:
  * - só 3 faixas + 2 linhas, ~1 ponto a cada 24 px de largura;
- * - 30 quadros por segundo (movimento lento não precisa de 120);
+ * - 30 ou 60 quadros por segundo ([fps]), sempre alinhados à atualização da tela
+ *   (a 120 Hz: 1 quadro a cada 4 ou a cada 2), sem tremidas;
  * - nada é alocado durante o desenho (caminhos e pincéis reaproveitados);
  * - só redesenha a si mesma, nunca pede novo layout;
  * - para quando [running] = false (launcher em segundo plano, economia de bateria...).
@@ -89,7 +89,35 @@ class WavesView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
     /** Velocidade (1 = normal). */
     var speed = 1f
 
-    private val frameMs = 33L // ~30 quadros por segundo
+    /** Quadros por segundo da animação: 30 (padrão, econômico) ou 60 (mais suave). */
+    var fps = 30
+        set(v) { field = v.coerceIn(15, 120) }
+
+    private var lastDrawNs = 0L
+    private var ticking = false
+    private val ticker = android.view.Choreographer.FrameCallback { frameNs -> tick(frameNs) }
+
+    /** A cada atualização da tela: desenha só quando já passou o intervalo do [fps] escolhido. */
+    private fun tick(frameNs: Long) {
+        ticking = false
+        if (!isAttachedToWindow || !(running || boost > 0f)) return
+        val interval = 1_000_000_000L / fps
+        // Margem de 2 ms: as atualizações da tela variam um pouco e não devem pular quadros.
+        if (frameNs - lastDrawNs >= interval - 2_000_000L) { lastDrawNs = frameNs; invalidate() }
+        else scheduleTick()
+    }
+
+    private fun scheduleTick() {
+        if (ticking) return
+        ticking = true
+        android.view.Choreographer.getInstance().postFrameCallback(ticker)
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        android.view.Choreographer.getInstance().removeFrameCallback(ticker)
+        ticking = false
+    }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         val step = 24f * resources.displayMetrics.density / 2.3f
@@ -123,7 +151,7 @@ class WavesView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
         if (xs.isEmpty()) return
         val width = width.toFloat()
         // Avança o tempo conforme o relógio, com o impulso decaindo aos poucos.
-        val now = SystemClock.uptimeMillis()
+        val now = android.view.animation.AnimationUtils.currentAnimationTimeMillis()
         val dt = if (lastFrame == 0L) 0f else ((now - lastFrame) / 1000f).coerceAtMost(0.1f)
         lastFrame = now
         t += dt * speed * (1f + boost)
@@ -159,7 +187,7 @@ class WavesView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
             canvas.drawPath(edge, stroke)
         }
 
-        if (running || boost > 0f) postInvalidateDelayed(frameMs)
+        if (running || boost > 0f) scheduleTick()
         else lastFrame = 0L
     }
 }
