@@ -399,7 +399,9 @@ class MainActivity : Activity() {
             val k = if (prefs.iconShadow) 1.32f else 1.12f
             val textPx = if (prefs.showLabels) dp(prefs.textSize.sp * 1.35f + 5f).toInt() else 0
             // ~2,75 fileiras visíveis (3 cheias deixavam o ícone pequeno demais com nomes).
-            val fit = (((height / 2.75f).toInt() - dp(prefs.spacing.dp.toFloat()).toInt() - dp(18f).toInt() - textPx) / k).toInt()
+            // O espaço entre linhas NÃO entra aqui: ele deve aumentar a distância entre as
+            // fileiras, não encolher os ícones (antes encolhia e o espaço parecia não mudar).
+            val fit = (((height / 2.75f).toInt() - dp(18f).toInt() - textPx) / k).toInt()
             val mediumPx = dp(Prefs.IconSize.MEDIUM.dp.toFloat())
             if (fit > 0 && fit < mediumPx) px = minOf(px, (iconPx * fit / mediumPx).toInt())
         }

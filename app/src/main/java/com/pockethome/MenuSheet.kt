@@ -97,7 +97,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         grid: Boolean = false,
     ): Dialog {
         val metrics = activity.resources.displayMetrics
-        val width = if (grid) minOf(metrics.widthPixels - dp(24), dp(880)) else minOf(metrics.widthPixels - dp(32), dp(480))
+        val width = if (grid) minOf(metrics.widthPixels - dp(48), dp(700)) else minOf(metrics.widthPixels - dp(48), dp(440))
         val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         val rowViews: List<View> = if (grid) buildGrid(rows, list, width) else rows.map { row -> buildRow(row).also(list::addView) }
 
@@ -130,8 +130,8 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
             }
         }
 
-        // Altura limitada a ~88% da tela; a lista rola se não couber.
-        val maxH = (metrics.heightPixels * 0.88f).toInt()
+        // Altura limitada a ~80% da tela; a lista rola se não couber.
+        val maxH = (metrics.heightPixels * 0.8f).toInt()
         card.measure(
             View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(maxH, View.MeasureSpec.AT_MOST),
@@ -248,14 +248,14 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
 
     private fun header(title: String, subtitle: String?) = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(18), dp(14), dp(18), dp(10))
+        setPadding(dp(16), dp(10), dp(16), dp(6))
         addView(View(activity).apply {
             background = GradientDrawable().apply { cornerRadius = dp(2).toFloat(); setColor(accent) }
-        }, LinearLayout.LayoutParams(dp(28), dp(4)).apply { bottomMargin = dp(10) })
+        }, LinearLayout.LayoutParams(dp(24), dp(3)).apply { bottomMargin = dp(8) })
         addView(TextView(activity).apply {
             text = title
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         })
         if (subtitle != null) addView(TextView(activity).apply {
@@ -269,7 +269,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
     /** Cartões em colunas; títulos de seção ocupam a linha toda. Devolve uma view por item (na ordem). */
     private fun buildGrid(rows: List<Row>, into: LinearLayout, width: Int): List<View> {
         val widthDp = width / activity.resources.displayMetrics.density
-        val cols = when { widthDp >= 720 -> 4; widthDp >= 520 -> 3; else -> 2 }
+        val cols = when { widthDp >= 640 -> 4; widthDp >= 460 -> 3; else -> 2 }
         val views = ArrayList<View>(rows.size)
         var line: LinearLayout? = null
         var used = 0
@@ -292,7 +292,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
             }
             val tile = buildTile(row)
             line!!.addView(tile, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
-                setMargins(dp(4), dp(4), dp(4), dp(4))
+                setMargins(dp(3), dp(3), dp(3), dp(3))
             })
             views += tile
             if (++used == cols) flush()
@@ -316,7 +316,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         val title = TextView(activity).apply {
             text = row.text
             setTextColor(if (row.danger) 0xFFFF8A80.toInt() else Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             maxLines = 2
         }
@@ -324,27 +324,27 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
             text = row.value.orEmpty()
             visibility = if (row.value != null) View.VISIBLE else View.GONE
             setTextColor(accent)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
         val top = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(iconView, LinearLayout.LayoutParams(dp(28), dp(28)))
+            addView(iconView, LinearLayout.LayoutParams(dp(22), dp(22)))
             addView(View(activity), LinearLayout.LayoutParams(0, 1, 1f))
             addView(checkView, LinearLayout.LayoutParams(dp(22), dp(22)))
         }
         val tile = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            minimumHeight = dp(98)
-            setPadding(dp(14), dp(12), dp(12), dp(12))
+            minimumHeight = dp(78)
+            setPadding(dp(12), dp(10), dp(10), dp(10))
             isFocusable = true
             isClickable = true
             background = tileBackground()
             addView(top)
             addView(title, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(10)
+                topMargin = dp(8)
             })
             addView(valueView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = dp(2)
@@ -435,8 +435,8 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         val view = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(54)
-            setPadding(dp(18), dp(8), dp(14), dp(8))
+            minimumHeight = dp(48)
+            setPadding(dp(16), dp(6), dp(12), dp(6))
             isFocusable = true
             isClickable = true
             background = rowBackground()

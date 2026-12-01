@@ -73,7 +73,7 @@ class Prefs(context: Context) {
     }
 
     enum class Spacing(val label: String, val dp: Int) {
-        COMPACT("Compacto", 0), NORMAL("Normal", 6), WIDE("Amplo", 20)
+        COMPACT("Compacto", 0), NORMAL("Normal", 8), WIDE("Amplo", 24)
     }
 
     enum class TextSize(val label: String, val sp: Float) {
