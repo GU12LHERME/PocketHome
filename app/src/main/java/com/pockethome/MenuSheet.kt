@@ -109,6 +109,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         val height = minOf(card.measuredHeight, maxH)
 
         dismiss()
+        pressedHere.clear()
         val dialog = Dialog(activity, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar)
         dialog.setContentView(card)
         dialog.window?.apply {
@@ -306,25 +307,32 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         }
     }
 
-    /** Confirmar/voltar seguem a opção A (Xbox) ou B (Nintendo). */
+    /** Teclas cujo "apertar" aconteceu dentro deste menu (só essas valem ao soltar). */
+    private val pressedHere = HashSet<Int>()
+
+    /**
+     * Confirmar/voltar seguem a opção A (Xbox) ou B (Nintendo).
+     *
+     * Correção: o menu abre no "apertar" do START/SELECT/X, e o "soltar" do mesmo botão
+     * chegava ao menu já aberto e o fechava na hora. Agora uma ação só acontece ao soltar
+     * se o botão também foi apertado com o menu aberto.
+     */
     private fun handleKey(d: android.content.DialogInterface, keyCode: Int, event: KeyEvent): Boolean {
         val confirm = if (prefs.confirmWithB) KeyEvent.KEYCODE_BUTTON_B else KeyEvent.KEYCODE_BUTTON_A
         val back = if (prefs.confirmWithB) KeyEvent.KEYCODE_BUTTON_A else KeyEvent.KEYCODE_BUTTON_B
-        return when (keyCode) {
-            confirm -> {
-                if (event.action == KeyEvent.ACTION_UP) (d as? Dialog)?.currentFocus?.performClick()
-                true
-            }
-            back -> {
-                if (event.action == KeyEvent.ACTION_UP) d.cancel()
-                true
-            }
-            KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT -> {
-                if (event.action == KeyEvent.ACTION_UP) d.cancel()
-                true
-            }
-            else -> false
+        val ours = keyCode == confirm || keyCode == back ||
+            keyCode == KeyEvent.KEYCODE_BUTTON_START || keyCode == KeyEvent.KEYCODE_BUTTON_SELECT
+        if (!ours) return false
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            if (event.repeatCount == 0) pressedHere += keyCode
+            return true
         }
+        if (event.action != KeyEvent.ACTION_UP || !pressedHere.remove(keyCode)) return true
+        when (keyCode) {
+            confirm -> (d as? Dialog)?.currentFocus?.performClick()
+            else -> d.cancel()
+        }
+        return true
     }
 
     private fun dp(v: Int) = TypedValue.applyDimension(

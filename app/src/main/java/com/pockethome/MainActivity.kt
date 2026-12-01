@@ -69,6 +69,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         prefs = Prefs(this)
+        enableEdgeToEdge()
         sheet = MenuSheet(this, prefs)
 
         root = findViewById(R.id.root)
@@ -147,6 +148,21 @@ class MainActivity : Activity() {
         if (hasFocus) applyFullscreen()
     }
 
+    /**
+     * Desenha o launcher também atrás das barras do sistema (no Android 15+ já é assim).
+     * Sem isso, no Android 13 do RP6 as barras ficavam com outra cor. O conteúdo continua
+     * fora das barras pelo recuo (fitsSystemWindows) do layout.
+     */
+    private fun enableEdgeToEdge() {
+        if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
+        @Suppress("DEPRECATION")
+        window.statusBarColor = Color.TRANSPARENT
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = Color.TRANSPARENT
+        window.isNavigationBarContrastEnforced = false
+        window.isStatusBarContrastEnforced = false
+    }
+
     private fun applyFullscreen() {
         val full = prefs.fullscreen
         if (Build.VERSION.SDK_INT >= 30) {
@@ -160,9 +176,12 @@ class MainActivity : Activity() {
             }
         } else {
             @Suppress("DEPRECATION")
+            val layout = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            @Suppress("DEPRECATION")
             window.decorView.systemUiVisibility = if (full)
-                View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-            else 0
+                layout or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            else layout
         }
     }
 
@@ -375,7 +394,8 @@ class MainActivity : Activity() {
         val bg = prefs.background
         // Um só fundo, na janela (menos sobreposição de pintura que fundo na janela + na tela).
         root.background = null
-        window.setBackgroundDrawable(GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(bg.top, bg.bottom)))
+        backgroundDrawable.setColors(bg.top, bg.bottom)
+        if (window.decorView.background !== backgroundDrawable) window.setBackgroundDrawable(backgroundDrawable)
 
         dim.setBackgroundColor(Color.argb(prefs.dim.alpha, 0, 0, 0))
 
@@ -423,6 +443,10 @@ class MainActivity : Activity() {
         // Deitado (pouca altura): reduz os ícones na mesma proporção para caber ~3 fileiras
         // no tamanho Médio. É uma escala, não um teto: Pequeno/Grande/Enorme continuam diferentes.
         if (!portrait && height > 0) {
+            // Usa a altura como se a fileira Continuar não existisse: assim o ícone tem o mesmo
+            // tamanho em todas as abas (antes mudava ao entrar/sair da aba Todos).
+            val height = height + if (continueRow.visibility == View.VISIBLE)
+                (continueRow.height.takeIf { it > 0 } ?: dp(60f).toInt()) else 0
             val labelSpace = if (prefs.showLabels) dp(prefs.textSize.sp + 22f).toInt() else dp(18f).toInt()
             val fit = height / 3 - labelSpace - dp(prefs.spacing.dp.toFloat()).toInt()
             val mediumPx = dp(Prefs.IconSize.MEDIUM.dp.toFloat())
@@ -642,10 +666,8 @@ class MainActivity : Activity() {
     private var ambientColor = Color.TRANSPARENT
     private var ambientAnim: android.animation.ValueAnimator? = null
     private var wallpaperColor: Int? = null
-    private val ambientDrawable = GradientDrawable().apply {
-        gradientType = GradientDrawable.RADIAL_GRADIENT
-        setGradientCenter(0.5f, 0f)
-    }
+    private val ambientDrawable = GlowDrawable()
+    private val backgroundDrawable = SmoothBackgroundDrawable(Color.BLACK, Color.BLACK)
 
     /** Aplica o modo do fundo dinâmico (desligado, cor do app ou do papel de parede). */
     private fun applyAmbient() {
@@ -660,13 +682,9 @@ class MainActivity : Activity() {
     /** Troca a cor do brilho com uma transição curta. */
     private fun setAmbient(target: Int) {
         if (ambient.background !== ambientDrawable) ambient.background = ambientDrawable
-        val w = maxOf(ambient.width, ambient.height, resources.displayMetrics.widthPixels)
-        ambientDrawable.gradientRadius = w * 0.85f
         if (target == ambientColor) return
         ambientAnim?.cancel()
-        fun paint(c: Int) {
-            ambientDrawable.colors = intArrayOf(Color.argb(0x52, Color.red(c), Color.green(c), Color.blue(c)), Color.TRANSPARENT)
-        }
+        fun paint(c: Int) { ambientDrawable.color = c }
         if (!prefs.animations || ambientColor == Color.TRANSPARENT) {
             ambientColor = target; paint(target); return
         }
@@ -708,8 +726,7 @@ class MainActivity : Activity() {
             }
             continueItems.addView(cell)
         }
-        // A grade perdeu/ganhou altura: recalcula o tamanho dos ícones deitado.
-        if (wasVisible != (continueRow.visibility == View.VISIBLE)) grid.recomputeSpec()
+        if (wasVisible != (continueRow.visibility == View.VISIBLE)) Diag.log("Continuar", if (recents.isEmpty()) "oculta" else "${recents.size} apps")
     }
 
     // ================================================================ Controles
