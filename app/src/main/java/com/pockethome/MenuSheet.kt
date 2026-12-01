@@ -357,7 +357,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
             extra = box,
         )
         field.setOnEditorActionListener { _, _, _ -> dismiss(); save(); true }
-        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
     }
 
     /** Texto longo rolável (registro de eventos, relatório), com ações embaixo. */
