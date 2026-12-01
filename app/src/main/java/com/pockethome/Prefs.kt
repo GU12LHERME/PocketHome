@@ -242,11 +242,17 @@ class Prefs(context: Context) {
             .apply()
     }
 
-    /** Volta toda a aparência ao padrão (mantém fixados, ocultos, nomes e papel de parede). */
+    /** Apaga tudo (configurações, apps fixados/ocultos/renomeados, categorias, uso). */
+    fun resetAll() {
+        sp.edit().clear().apply()
+    }
+
+    /** Volta toda a aparência ao padrão (mantém fixados, ocultos, nomes, categorias e uso). */
     fun resetAppearance() {
         sp.edit().apply {
             listOf(KEY_ICON_SIZE, KEY_ACCENT, KEY_BACKGROUND, KEY_DIM, KEY_SORT, KEY_LABELS, KEY_HINTS,
-                KEY_ANIM, KEY_CONFIRM_B, KEY_FULLSCREEN, KEY_SHAPE, KEY_AMBIENT, KEY_CONTINUE, KEY_SHADOW, KEY_SPACING, KEY_TEXT_SIZE, KEY_COLS_PORTRAIT, KEY_COLS_LANDSCAPE,
+                KEY_ANIM, KEY_CONFIRM_B, KEY_FULLSCREEN, KEY_SHAPE, KEY_AMBIENT, KEY_CONTINUE, KEY_SHADOW,
+                KEY_HIDDEN_TABS, KEY_TAB_ID, KEY_SPACING, KEY_TEXT_SIZE, KEY_COLS_PORTRAIT, KEY_COLS_LANDSCAPE,
             ).forEach(::remove)
         }.apply()
     }

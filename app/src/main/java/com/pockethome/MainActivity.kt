@@ -97,6 +97,7 @@ class MainActivity : Activity() {
         grid.setOnItemLongClickListener { _, _, pos, _ -> appMenu(pos); true }
         // Colunas e ícones são decididos na medição da grade, já com a largura nova (ver AutoGridView).
         grid.onSpec = { width, height, portrait -> applyGridSpec(width, height, portrait) }
+        grid.onSwipe = { dir -> swipeTab(dir) }
         // Foco saiu da grade (ex.: subiu para a fileira Continuar): tira o destaque dela,
         // para não parecer que há dois itens selecionados. Voltou: destaca de novo.
         grid.setOnFocusChangeListener { _, has ->
@@ -584,6 +585,19 @@ class MainActivity : Activity() {
         selectTab(list[(i + direction + list.size) % list.size], direction)
     }
 
+    /** Deslizou o dedo: troca de aba; na primeira/última aba a grade só volta ao lugar. */
+    private fun swipeTab(direction: Int) {
+        val list = availableTabs()
+        val i = list.indexOf(currentTab())
+        val next = i + direction
+        if (next !in list.indices) {
+            grid.animate().translationX(0f).alpha(1f).setDuration(160).start()
+            return
+        }
+        selectTab(list[next], direction)
+        if (!prefs.animations) { grid.translationX = 0f; grid.alpha = 1f }
+    }
+
     private fun selectTab(tab: String, direction: Int = 0) {
         val current = currentTab()
         if (tab == current) return
@@ -1052,10 +1066,64 @@ class MainActivity : Activity() {
         toggleRow("Tela cheia", R.drawable.ic_m_fullscreen, { prefs.fullscreen }) { prefs.fullscreen = it; applyFullscreen() }
 
         rows += MenuSheet.Row("", header = true)
-        rows += MenuSheet.Row(getString(R.string.reset), danger = true, icon = R.drawable.ic_m_reset) {
-            prefs.resetAppearance(); applyAppearance(); loadApps(); customizeMenu(rows.size - 1)
+        rows += MenuSheet.Row("Restaurar padrão", danger = true, submenu = true, icon = R.drawable.ic_m_reset) {
+            resetDialog(rows.size - 1)
         }
         sheet.show(getString(R.string.customize), rows, focus = focus)
+    }
+
+    /** Restaurar: só a aparência, ou tudo como recém-instalado (com confirmação). */
+    private fun resetDialog(index: Int) {
+        sheet.show(
+            "Restaurar padrão",
+            listOf(
+                MenuSheet.Row("Restaurar a aparência", icon = R.drawable.ic_m_palette) {
+                    resetAppearanceNow(); toast("Aparência restaurada"); customizeMenu(index)
+                },
+                MenuSheet.Row("Restaurar tudo", danger = true, submenu = true, icon = R.drawable.ic_m_delete) {
+                    sheet.show(
+                        "Apagar tudo?",
+                        listOf(
+                            MenuSheet.Row("Apagar tudo", danger = true, icon = R.drawable.ic_m_delete) { resetEverythingNow() },
+                            MenuSheet.Row("Cancelar") { resetDialog(index) },
+                        ),
+                        focus = 1,
+                        subtitle = "Volta o PocketHome ao estado de recém-instalado: apaga fixados, ocultos, nomes, " +
+                            "categorias escolhidas, histórico de uso, papel de parede e todas as configurações. Não dá para desfazer.",
+                        onCancel = { resetDialog(index) },
+                    )
+                },
+                MenuSheet.Row("Cancelar") { customizeMenu(index) },
+            ),
+            subtitle = "Aparência: cores, fundo, papel de parede, ícones, grade, abas e controles. " +
+                "Seus apps fixados, ocultos, nomes e categorias continuam.",
+            onCancel = { customizeMenu(index) },
+        )
+    }
+
+    private fun resetAppearanceNow() {
+        prefs.resetAppearance()
+        if (prefs.wallpaperUri != null) removeWallpaper()
+        applyAppearance()
+        applyFullscreen()
+        loadApps()
+        Diag.log("Restaurar", "aparência")
+    }
+
+    private fun resetEverythingNow() {
+        releaseWallpaperPermission()
+        prefs.resetAll()
+        getSharedPreferences("icon_colors", MODE_PRIVATE).edit().clear().apply()
+        AppRepository.clearAll(this)
+        wallpaperColor = null
+        showWallpaper(null)
+        stopHud(); hud.visibility = View.GONE
+        Diag.applyStrictMode(false)
+        applyAppearance()
+        applyFullscreen()
+        loadApps()
+        Diag.log("Restaurar", "tudo")
+        toast("PocketHome restaurado")
     }
 
     private fun confirmLabel() = if (prefs.confirmWithB) "B (Nintendo)" else "A (Xbox)"

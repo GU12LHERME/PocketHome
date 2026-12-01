@@ -3,7 +3,10 @@ package com.pockethome
 import android.content.Context
 import android.os.Build
 import android.util.AttributeSet
+import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.GridView
@@ -25,6 +28,72 @@ class AutoGridView @JvmOverloads constructor(
     /** Recebe (largura útil, altura útil, é retrato?) e aplica colunas/ícones antes de a grade se medir. */
     var onSpec: ((width: Int, height: Int, portrait: Boolean) -> Unit)? = null
     private var lastHeight = 0
+
+    /** Deslizar o dedo para o lado: +1 = próxima aba (dedo para a esquerda), -1 = anterior. */
+    var onSwipe: ((direction: Int) -> Unit)? = null
+
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private val minFling = ViewConfiguration.get(context).scaledMinimumFlingVelocity * 4
+    private var downX = 0f
+    private var downY = 0f
+    private var horizontal = false
+    private var velocity: VelocityTracker? = null
+
+    /**
+     * Gesto lateral: se o dedo anda mais para o lado do que para cima/baixo, a rolagem e o toque
+     * no app são cancelados e a grade acompanha o dedo; ao soltar, troca de aba ou volta ao lugar.
+     * A rolagem vertical continua normal.
+     */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (onSwipe == null) return super.dispatchTouchEvent(ev)
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = ev.x; downY = ev.y; horizontal = false
+                velocity?.recycle(); velocity = VelocityTracker.obtain()
+                velocity?.addMovement(ev)
+                animate().cancel()
+            }
+            MotionEvent.ACTION_MOVE -> {
+                velocity?.addMovement(ev)
+                val dx = ev.x - downX
+                val dy = ev.y - downY
+                if (!horizontal && abs(dx) > touchSlop * 2 && abs(dx) > abs(dy) * 1.5f) {
+                    horizontal = true
+                    // Cancela o que a grade estava fazendo (toque no app, rolagem).
+                    val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+                    super.dispatchTouchEvent(cancel)
+                    cancel.recycle()
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                }
+                if (horizontal) {
+                    translationX = dx * 0.35f
+                    alpha = (1f - abs(dx) / width.coerceAtLeast(1) * 0.8f).coerceIn(0.4f, 1f)
+                    return true
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (horizontal) {
+                    velocity?.addMovement(ev)
+                    velocity?.computeCurrentVelocity(1000)
+                    val vx = velocity?.xVelocity ?: 0f
+                    val dx = ev.x - downX
+                    velocity?.recycle(); velocity = null
+                    horizontal = false
+                    val far = abs(dx) > width * 0.2f
+                    val fast = abs(vx) > minFling && (vx < 0) == (dx < 0)
+                    if (ev.actionMasked == MotionEvent.ACTION_UP && (far || fast)) {
+                        performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
+                        onSwipe?.invoke(if (dx < 0) 1 else -1)
+                    } else {
+                        animate().translationX(0f).alpha(1f).setDuration(160).start()
+                    }
+                    return true
+                }
+                velocity?.recycle(); velocity = null
+            }
+        }
+        return super.dispatchTouchEvent(ev)
+    }
 
     /** Quantas medições provisórias foram ignoradas (para o diagnóstico). */
     var skippedPasses = 0

@@ -16,7 +16,7 @@ Launcher simples em grade para o **Retroid Pocket 6**, feito para ser usado só 
 | X ou Y (ou toque longo no app) | Opções do app: fixar, renomear, ocultar, informações, desinstalar |
 | START (ou tocar na engrenagem) | Menu: personalizar, papel de parede, apps ocultos, configurações |
 | SELECT (ou segurar a engrenagem) | Personalizar |
-| L1 / R1 | Trocar de aba (categorias) |
+| L1 / R1 (ou deslizar o dedo para o lado) | Trocar de aba (categorias) |
 | L2 / R2 | Pular uma tela de ícones |
 
 ## Personalização
