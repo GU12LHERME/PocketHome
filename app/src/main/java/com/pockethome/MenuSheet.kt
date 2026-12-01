@@ -120,7 +120,14 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         dialog.setOnCancelListener { onCancel?.invoke() }
         dialog.setOnDismissListener { if (current === dialog || current == null) Diag.menuOpen = false }
         dialog.setOnKeyListener { d, keyCode, event -> handleKey(d, keyCode, event) }
-        dialog.show()
+        // A tela pode ter fechado enquanto algo carregava em segundo plano: não abre o menu.
+        if (activity.isFinishing || activity.isDestroyed) return dialog
+        try {
+            dialog.show()
+        } catch (e: android.view.WindowManager.BadTokenException) {
+            Diag.error("Menu", "não abriu (tela fechada)", e)
+            return dialog
+        }
         current = dialog
         Diag.menuOpen = true
 

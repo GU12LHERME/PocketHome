@@ -60,6 +60,8 @@ class MainActivity : Activity() {
     private var dirty = true
     private var orderDirty = false
     private var loadedIconPx = 0
+    private var wallpaperLoading = false
+    private var wallpaperFailures = 0
 
     // ================================================================ Ciclo de vida
 
@@ -128,7 +130,11 @@ class MainActivity : Activity() {
         if (prefs.showHud) startHud()
         // Recarrega só se algo mudou (app instalado/removido, ou um app aberto mudou a ordem por uso).
         if (dirty || (orderDirty && prefs.sort != Prefs.Sort.ALPHA)) loadApps()
+        // Em ordem alfabética a lista não muda ao abrir um app, mas a fileira Continuar sim.
+        else if (orderDirty) buildContinue()
         orderDirty = false
+        // Papel de parede que falhou (ex.: logo após ligar o aparelho): tenta de novo.
+        if (prefs.wallpaperUri != null && wallpaper.visibility != View.VISIBLE && !wallpaperLoading && wallpaperFailures in 1..3) loadWallpaper()
     }
 
     override fun onPause() {
@@ -349,7 +355,14 @@ class MainActivity : Activity() {
 
     private val packageReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            AppRepository.invalidate(intent.data?.schemeSpecificPart)
+            val pkg = intent.data?.schemeSpecificPart
+            AppRepository.invalidate(pkg)
+            // Desinstalado de vez (não é atualização): apaga fixado, oculto, nome, categoria e uso.
+            if (pkg != null && intent.action == Intent.ACTION_PACKAGE_REMOVED &&
+                !intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) {
+                prefs.forgetPackage(pkg)
+                Diag.log("Apps", "desinstalado: $pkg (dados apagados)")
+            }
             dirty = true
             if (hasWindowFocus()) loadApps()
         }
@@ -546,8 +559,10 @@ class MainActivity : Activity() {
         prefs.tabId = tab
         refreshGrid(null)
         // A grade entra deslizando do lado da aba nova.
-        if (prefs.animations) {
-            grid.animate().cancel()
+        grid.animate().cancel()
+        if (!prefs.animations) {
+            grid.translationX = 0f; grid.alpha = 1f
+        } else {
             grid.translationX = dir * dp(40f)
             grid.alpha = 0f
             grid.animate().translationX(0f).alpha(1f).setDuration(180)
@@ -705,7 +720,12 @@ class MainActivity : Activity() {
         val handled = when (event.keyCode) {
             confirm -> { onPress(event) {
                 val f = currentFocus
-                if (f?.tag is AppEntry) launchApp(f.tag as AppEntry, f) else launch(grid.selectedItemPosition)
+                when {
+                    f?.tag is AppEntry -> launchApp(f.tag as AppEntry, f)
+                    // Depois de usar o toque nada fica selecionado: o 1º aperto só seleciona.
+                    grid.selectedItemPosition < 0 -> { grid.requestFocusFromTouch(); select(0) }
+                    else -> launch(grid.selectedItemPosition)
+                }
             }; true }
             cancel -> true // já estamos no início
             KeyEvent.KEYCODE_BUTTON_X,
@@ -1042,7 +1062,7 @@ class MainActivity : Activity() {
         releaseWallpaperPermission()
         runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         prefs.wallpaperUri = uri.toString()
-        loadWallpaper()
+        loadWallpaper(userPicked = true)
     }
 
     private fun releaseWallpaperPermission() {
@@ -1061,8 +1081,9 @@ class MainActivity : Activity() {
         applyAmbient()
     }
 
-    private fun loadWallpaper() {
+    private fun loadWallpaper(userPicked: Boolean = false) {
         val saved = prefs.wallpaperUri ?: return showWallpaper(null)
+        wallpaperLoading = true
         val metrics = resources.displayMetrics
         val maxSide = maxOf(metrics.widthPixels, metrics.heightPixels)
         worker.execute {
@@ -1091,7 +1112,12 @@ class MainActivity : Activity() {
                 IconRenderer.dominantColor(small).also { small.recycle() }
             }.getOrNull()
             main.post {
-                if (bmp == null) {
+                wallpaperLoading = false
+                if (bmp == null) wallpaperFailures++ else wallpaperFailures = 0
+                if (bmp == null && userPicked) {
+                    // Só esquece a imagem se ela acabou de ser escolhida e não abriu.
+                    // Falhas depois (arquivo temporariamente indisponível) tentam de novo.
+                    releaseWallpaperPermission()
                     prefs.wallpaperUri = null
                     toast(getString(R.string.wallpaper_error))
                 }

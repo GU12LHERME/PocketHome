@@ -251,6 +251,20 @@ class Prefs(context: Context) {
         }.apply()
     }
 
+    /** Apaga tudo que foi guardado sobre os apps de um pacote desinstalado. */
+    fun forgetPackage(pkg: String) {
+        val prefix = "$pkg/"
+        pinned = pinned.filterNot { it.startsWith(prefix) }
+        hidden = hidden.filterNot { it.startsWith(prefix) }.toSet()
+        forcedGames = forcedGames.filterNot { it.startsWith(prefix) }.toSet()
+        forcedApps = forcedApps.filterNot { it.startsWith(prefix) }.toSet()
+        sp.edit().apply {
+            sp.all.keys.filter { k ->
+                listOf("label:", "cat:", "count:", "last:").any { k.startsWith(it + prefix) }
+            }.forEach(::remove)
+        }.apply()
+    }
+
     /** Configurações em texto, para o relatório de diagnóstico (sem nomes de apps). */
     fun dump(): List<String> = sp.all.entries
         .filter { (k, _) -> !k.startsWith("count:") && !k.startsWith("last:") && !k.startsWith("label:") && !k.startsWith("cat:") }

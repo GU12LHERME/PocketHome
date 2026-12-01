@@ -140,9 +140,9 @@
             <!-- Painel de desempenho (Diagnóstico) -->
             <TextView
                 android:id="@+id/hud"
-                android:layout_width="340dp"
-                android:layout_height="104dp"
-                android:maxLines="6"
+                android:layout_width="360dp"
+                android:layout_height="124dp"
+                android:maxLines="8"
                 android:layout_gravity="bottom|start"
                 android:layout_margin="8dp"
                 android:background="#CC000000"

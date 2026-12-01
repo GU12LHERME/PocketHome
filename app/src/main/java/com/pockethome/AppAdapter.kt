@@ -101,7 +101,10 @@ object AppRepository {
                     val file = File(dir, fileName)
                     // Bitmaps de hardware ficam direto na memória da GPU: não precisam ser enviados
                     // na hora de desenhar (eram os quadros lentos de "GPU real" ao rolar a grade).
-                    val fromDisk = if (file.exists()) BitmapFactory.decodeFile(file.path, HW_OPTIONS) else null
+                    // Se o aparelho não aceitar bitmap de hardware, lê normal (senão redesenharia sempre).
+                    val fromDisk = if (file.exists())
+                        BitmapFactory.decodeFile(file.path, HW_OPTIONS) ?: BitmapFactory.decodeFile(file.path)
+                    else null
                     val bmp = if (fromDisk != null) {
                         Diag.iconDiskHits.incrementAndGet()
                         if (!colors.contains(fileName)) {
@@ -271,6 +274,7 @@ class AppAdapter(context: Context) : BaseAdapter() {
     override fun getItem(pos: Int): Any? = items.getOrNull(pos)
     override fun getItemId(pos: Int) = items.getOrNull(pos)?.component?.hashCode()?.toLong() ?: -pos.toLong() - 1
     override fun isEnabled(position: Int) = items.isNotEmpty()
+    override fun areAllItemsEnabled() = items.isNotEmpty()
     override fun hasStableIds() = true
 
     private class Holder(view: View) {
