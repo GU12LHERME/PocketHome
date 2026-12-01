@@ -23,6 +23,9 @@ Launcher simples em grade para o **Retroid Pocket 6**, feito para ser usado só 
 
 Tudo pelo controle, em START → Personalizar (ou SELECT):
 
+- Formato dos ícones: original, quadrado arredondado, squircle ou círculo
+- Fundo dinâmico: brilho na cor do app selecionado ou do papel de parede
+- Fileira "Continuar" com os últimos apps abertos (aba Todos)
 - Tamanho dos ícones (pequeno a enorme)
 - Cor de destaque e fundo (inclui preto AMOLED)
 - Papel de parede próprio e quanto escurecer

@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name">PocketHome</string>
     <string name="apps_title">Apps</string>
+    <string name="continue_label">CONTINUAR</string>
     <string name="open">Abrir</string>
     <string name="pin">Fixar no início</string>
     <string name="unpin">Desafixar</string>

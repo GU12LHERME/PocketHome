@@ -22,8 +22,9 @@ class AutoGridView @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null, defStyle: Int = android.R.attr.gridViewStyle,
 ) : GridView(context, attrs, defStyle) {
 
-    /** Recebe (largura útil, é retrato?) e aplica colunas/ícones antes de a grade se medir. */
-    var onSpec: ((width: Int, portrait: Boolean) -> Unit)? = null
+    /** Recebe (largura útil, altura útil, é retrato?) e aplica colunas/ícones antes de a grade se medir. */
+    var onSpec: ((width: Int, height: Int, portrait: Boolean) -> Unit)? = null
+    private var lastHeight = 0
 
     /** Quantas medições provisórias foram ignoradas (para o diagnóstico). */
     var skippedPasses = 0
@@ -37,6 +38,7 @@ class AutoGridView @JvmOverloads constructor(
         val full = View.MeasureSpec.getSize(widthMeasureSpec)
         val width = full - paddingLeft - paddingRight
         val portrait = View.MeasureSpec.getSize(heightMeasureSpec) > full
+        lastHeight = View.MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom
         if (width > 0 && (width != lastWidth || portrait != lastPortrait)) {
             val expected = expectedWidths()
             if (expected != null && expected.none { abs(it - full) <= 4 }) {
@@ -56,7 +58,7 @@ class AutoGridView @JvmOverloads constructor(
         pending = null
         lastWidth = width
         lastPortrait = portrait
-        onSpec?.invoke(width, portrait)
+        onSpec?.invoke(width, lastHeight, portrait)
     }
 
     private fun schedule(width: Int, portrait: Boolean) {

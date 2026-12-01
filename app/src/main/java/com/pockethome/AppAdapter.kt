@@ -32,6 +32,8 @@ data class AppEntry(
     val autoCategory: Category,
     /** Categoria final, já com a correção manual do usuário. */
     val category: Category,
+    /** Cor principal do ícone (para o fundo dinâmico). */
+    val color: Int,
 )
 
 object AppRepository {
@@ -66,6 +68,10 @@ object AppRepository {
 
     /** Todos os apps abríveis (inclui ocultos), sem o próprio launcher. Roda fora da thread principal. */
     fun queryAll(context: Context, prefs: Prefs, iconPx: Int): List<AppEntry> {
+        val shape = prefs.iconShape
+        // Cor principal de cada ícone, guardada junto do cache (bitmaps de hardware não podem ser lidos).
+        val colors = context.getSharedPreferences("icon_colors", Context.MODE_PRIVATE)
+        val newColors = ConcurrentHashMap<String, Int>()
         val pm = context.packageManager
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val pinned = prefs.pinned.toSet()
@@ -86,7 +92,7 @@ object AppRepository {
                 val key = component.flattenToString()
                 // A data do APK muda quando o app é atualizado: vira parte da chave do cache.
                 val stamp = runCatching { File(ai.sourceDir).lastModified() }.getOrDefault(0L)
-                val cacheKey = "$key|$stamp|$iconPx"
+                val cacheKey = "$key|$stamp|$iconPx|${shape.name}"
                 val fileName = sha1(cacheKey) + ".png"
                 synchronized(usedFiles) { usedFiles += fileName }
 
@@ -96,10 +102,17 @@ object AppRepository {
                     // na hora de desenhar (eram os quadros lentos de "GPU real" ao rolar a grade).
                     val fromDisk = if (file.exists()) BitmapFactory.decodeFile(file.path, HW_OPTIONS) else null
                     val bmp = if (fromDisk != null) {
-                        Diag.iconDiskHits.incrementAndGet(); fromDisk
+                        Diag.iconDiskHits.incrementAndGet()
+                        if (!colors.contains(fileName)) {
+                            // Cache antigo sem cor: lê uma versão pequena só para calcular.
+                            BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = 4 })
+                                ?.let { newColors[fileName] = IconRenderer.dominantColor(it); it.recycle() }
+                        }
+                        fromDisk
                     } else {
                         Diag.iconRenders.incrementAndGet()
-                        val sw = render(ri.loadIcon(pm), iconPx)
+                        val sw = IconRenderer.render(ri.loadIcon(pm), iconPx, shape)
+                        newColors[fileName] = IconRenderer.dominantColor(sw)
                         runCatching { file.outputStream().use { sw.compress(Bitmap.CompressFormat.PNG, 100, it) } }
                             .onFailure { Diag.error("Ícones", "falha ao salvar $key", it) }
                         sw.copy(Bitmap.Config.HARDWARE, false)?.also { sw.recycle() } ?: sw
@@ -123,6 +136,7 @@ object AppRepository {
                     pinned = key in pinned,
                     autoCategory = auto,
                     category = prefs.categoryOverride(component) ?: legacy ?: auto,
+                    color = newColors[fileName] ?: colors.getInt(fileName, android.graphics.Color.GRAY),
                 )
             }
         }
@@ -130,19 +144,16 @@ object AppRepository {
             runCatching { f.get() }.onFailure { Diag.error("Apps", "falha ao carregar um app", it.cause ?: it) }.getOrNull()
         }
 
-        // Apaga do disco ícones de apps removidos ou de tamanhos antigos.
+        // Apaga do disco ícones de apps removidos ou de tamanhos/formatos antigos (e suas cores).
         dir.listFiles()?.forEach { if (it.name !in usedFiles) it.delete() }
+        colors.edit().apply {
+            colors.all.keys.filter { it !in usedFiles }.forEach(::remove)
+            newColors.forEach { (k, v) -> putInt(k, v) }
+        }.apply()
         return result
     }
 
     private val HW_OPTIONS = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.HARDWARE }
-
-    private fun render(d: android.graphics.drawable.Drawable, px: Int): Bitmap {
-        val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
-        d.setBounds(0, 0, px, px)
-        d.draw(Canvas(bmp))
-        return bmp
-    }
 
     private fun sha1(s: String): String =
         MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
@@ -185,6 +196,15 @@ object AppRepository {
         else -> app.category.name == tab
     }
 
+    /** Últimos apps abertos (para a fileira Continuar), sem ocultos. */
+    fun recent(all: List<AppEntry>, prefs: Prefs, max: Int): List<AppEntry> {
+        val hidden = prefs.hidden
+        val (_, last) = prefs.usageSnapshot()
+        return all.filter { it.component.flattenToString() !in hidden && (last[it.component.flattenToString()] ?: 0L) > 0 }
+            .sortedByDescending { last[it.component.flattenToString()] }
+            .take(max)
+    }
+
     fun sortedByName(all: List<AppEntry>): List<AppEntry> {
         val collator = Collator.getInstance().apply { strength = Collator.PRIMARY }
         return all.sortedWith { a, b -> collator.compare(a.label, b.label) }
@@ -203,6 +223,8 @@ class AppAdapter(context: Context) : BaseAdapter() {
     var accent = 0
     var animations = true
     var selected = -1
+    /** Antes da primeira carga mostra formas cinza no lugar dos ícones. */
+    var placeholders = 0
 
     /**
      * Nomes com o texto "pré-calculado" (formato das letras já medido). Ao girar a tela a grade
@@ -241,9 +263,10 @@ class AppAdapter(context: Context) : BaseAdapter() {
     fun itemOrNull(pos: Int): AppEntry? = items.getOrNull(pos)
     fun indexOf(component: ComponentName?) = items.indexOfFirst { it.component == component }
 
-    override fun getCount() = items.size
-    override fun getItem(pos: Int) = items[pos]
-    override fun getItemId(pos: Int) = items[pos].component.hashCode().toLong()
+    override fun getCount() = if (items.isEmpty()) placeholders else items.size
+    override fun getItem(pos: Int): Any? = items.getOrNull(pos)
+    override fun getItemId(pos: Int) = items.getOrNull(pos)?.component?.hashCode()?.toLong() ?: -pos.toLong() - 1
+    override fun isEnabled(position: Int) = items.isNotEmpty()
     override fun hasStableIds() = true
 
     private class Holder(view: View) {
@@ -263,7 +286,20 @@ class AppAdapter(context: Context) : BaseAdapter() {
             it.layoutParams = AbsListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         val h = view.tag as Holder
-        val app = items[pos]
+        val app = items.getOrNull(pos)
+        if (app == null) {
+            // Placeholder de carregamento.
+            if (h.boundIconPx != iconPx) {
+                h.icon.layoutParams = h.icon.layoutParams.apply { width = iconPx; height = iconPx }
+                h.boundIconPx = iconPx
+            }
+            h.icon.setImageResource(R.drawable.placeholder_icon)
+            h.boundIcon = null
+            h.label.text = ""
+            h.boundLabel = null
+            h.pin.visibility = View.GONE
+            return view
+        }
 
         // Só mexe no layout quando algo realmente mudou (evita relayout a cada rolagem).
         if (h.boundIconPx != iconPx) {
@@ -299,6 +335,8 @@ class AppAdapter(context: Context) : BaseAdapter() {
         h.pin.visibility = if (app.pinned) View.VISIBLE else View.GONE
         if (app.pinned) h.pin.background.mutate().setTint(accent)
 
+        // Nome do selecionado em branco puro; os outros um pouco mais suaves (cor não muda o texto pré-calculado).
+        h.label.setTextColor(if (pos == selected) 0xFFFFFFFF.toInt() else 0xD9FFFFFF.toInt())
         val scale = if (animations && pos == selected) SELECTED_SCALE else 1f
         if (view.scaleX != scale) {
             view.animate().cancel()

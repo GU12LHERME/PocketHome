@@ -44,6 +44,14 @@ class Prefs(context: Context) {
         SMALL("Pequeno", 11f), MEDIUM("Médio", 13f), LARGE("Grande", 15f)
     }
 
+    enum class IconShape(val label: String) {
+        ORIGINAL("Original"), ROUNDED("Quadrado arredondado"), SQUIRCLE("Squircle"), CIRCLE("Círculo")
+    }
+
+    enum class Ambient(val label: String) {
+        OFF("Desligado"), APP("Cor do app selecionado"), WALLPAPER("Cor do papel de parede")
+    }
+
     enum class Dim(val label: String, val alpha: Int) {
         NONE("Nenhum", 0), LOW("Leve", 64), MEDIUM("Médio", 120), HIGH("Forte", 180)
     }
@@ -104,6 +112,19 @@ class Prefs(context: Context) {
     var columnsLandscape: Int
         get() = sp.getInt(KEY_COLS_LANDSCAPE, 0)
         set(v) = sp.edit().putInt(KEY_COLS_LANDSCAPE, v).apply()
+
+    var iconShape: IconShape
+        get() = enumOr(KEY_SHAPE, IconShape.ORIGINAL)
+        set(v) = putEnum(KEY_SHAPE, v)
+
+    var ambient: Ambient
+        get() = enumOr(KEY_AMBIENT, Ambient.APP)
+        set(v) = putEnum(KEY_AMBIENT, v)
+
+    /** Fileira "Continuar" (últimos apps abertos) no topo da aba Todos. */
+    var showContinue: Boolean
+        get() = sp.getBoolean(KEY_CONTINUE, true)
+        set(v) = sp.edit().putBoolean(KEY_CONTINUE, v).apply()
 
     var fullscreen: Boolean
         get() = sp.getBoolean(KEY_FULLSCREEN, false)
@@ -221,7 +242,7 @@ class Prefs(context: Context) {
     fun resetAppearance() {
         sp.edit().apply {
             listOf(KEY_ICON_SIZE, KEY_ACCENT, KEY_BACKGROUND, KEY_DIM, KEY_SORT, KEY_LABELS, KEY_HINTS,
-                KEY_ANIM, KEY_CONFIRM_B, KEY_FULLSCREEN, KEY_SPACING, KEY_TEXT_SIZE, KEY_COLS_PORTRAIT, KEY_COLS_LANDSCAPE,
+                KEY_ANIM, KEY_CONFIRM_B, KEY_FULLSCREEN, KEY_SHAPE, KEY_AMBIENT, KEY_CONTINUE, KEY_SPACING, KEY_TEXT_SIZE, KEY_COLS_PORTRAIT, KEY_COLS_LANDSCAPE,
             ).forEach(::remove)
         }.apply()
     }
@@ -253,6 +274,9 @@ class Prefs(context: Context) {
         private const val KEY_TAB_ID = "tab_id"
         private const val KEY_HIDDEN_TABS = "hidden_tabs"
         private const val KEY_FULLSCREEN = "fullscreen"
+        private const val KEY_SHAPE = "icon_shape"
+        private const val KEY_AMBIENT = "ambient"
+        private const val KEY_CONTINUE = "show_continue"
         private const val KEY_HUD = "diag_hud"
         private const val KEY_STRICT = "diag_strict"
         private const val KEY_FORCED_GAMES = "forced_games"

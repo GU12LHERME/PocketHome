@@ -40,6 +40,9 @@ class MainActivity : Activity() {
     private lateinit var root: View
     private lateinit var grid: AutoGridView
     private lateinit var hud: TextView
+    private lateinit var ambient: View
+    private lateinit var continueRow: View
+    private lateinit var continueItems: LinearLayout
     private lateinit var wallpaper: ImageView
     private lateinit var dim: View
     private lateinit var empty: TextView
@@ -75,6 +78,9 @@ class MainActivity : Activity() {
         tabs = findViewById(R.id.tabs)
         tabsScroll = findViewById(R.id.tabs_scroll)
         hud = findViewById(R.id.hud)
+        ambient = findViewById(R.id.ambient)
+        continueRow = findViewById(R.id.continue_row)
+        continueItems = findViewById(R.id.continue_items)
         fade = findViewById(R.id.fade)
         hints = findViewById(R.id.hints)
         // Toque: engrenagem abre o menu; tocar e segurar abre direto a personalização.
@@ -84,11 +90,12 @@ class MainActivity : Activity() {
         }
 
         adapter = AppAdapter(this)
+        adapter.placeholders = 24 // formas cinza até a primeira carga
         grid.adapter = adapter
         grid.setOnItemClickListener { _, _, pos, _ -> launch(pos) }
         grid.setOnItemLongClickListener { _, _, pos, _ -> appMenu(pos); true }
         // Colunas e ícones são decididos na medição da grade, já com a largura nova (ver AutoGridView).
-        grid.onSpec = { width, portrait -> applyGridSpec(width, portrait) }
+        grid.onSpec = { width, height, portrait -> applyGridSpec(width, height, portrait) }
         grid.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) = highlight(pos)
             override fun onNothingSelected(parent: AdapterView<*>?) = highlight(-1)
@@ -380,6 +387,7 @@ class MainActivity : Activity() {
         buildTabs()
 
         adapter.notifyDataSetChanged()
+        applyAmbient()
         // Tamanho do ícone mudou: os bitmaps são refeitos no tamanho novo.
         if (loadedIconPx != 0 && loadedIconPx != iconPx()) loadApps()
     }
@@ -401,14 +409,21 @@ class MainActivity : Activity() {
     private fun layoutGrid() = grid.recomputeSpec()
 
     /** Chamado pela AutoGridView durante a medição, com a largura útil e a orientação reais. */
-    private fun applyGridSpec(width: Int, portrait: Boolean) {
+    private fun applyGridSpec(width: Int, height: Int, portrait: Boolean) {
         val chosen = if (portrait) prefs.columnsPortrait else prefs.columnsLandscape
         val iconPx = iconPx()
         val minCell = iconPx + dp(20f).toInt()
         val cols = if (chosen > 0) chosen else (width / minCell).coerceIn(3, 12)
         val cell = width / cols
         // Se o usuário pedir muitas colunas, o ícone encolhe para caber na célula.
-        val px = minOf(iconPx, cell - dp(12f).toInt()).coerceAtLeast(dp(24f).toInt())
+        var px = minOf(iconPx, cell - dp(12f).toInt())
+        // Deitado (pouca altura): ícone automático um pouco menor para caber pelo menos 3 fileiras.
+        if (!portrait && height > 0) {
+            val labelSpace = if (prefs.showLabels) dp(prefs.textSize.sp + 22f).toInt() else dp(18f).toInt()
+            val fit = height / 3 - labelSpace - dp(prefs.spacing.dp.toFloat()).toInt()
+            if (fit > 0) px = minOf(px, fit)
+        }
+        px = px.coerceAtLeast(dp(28f).toInt())
         Diag.layoutPasses++
         Diag.skippedPasses = grid.skippedPasses
         Diag.gridInfo = "${if (portrait) "em pé" else "deitado"}, largura ${width}px, $cols colunas × ${cell}px, ícone ${px}px"
@@ -421,18 +436,30 @@ class MainActivity : Activity() {
         }
     }
 
+    /**
+     * Seletor em "cartão": brilho externo suave + fundo translúcido na cor de destaque e borda fina.
+     * Criado novo para cada uso (drawables com estado não podem ser compartilhados entre views).
+     */
     private fun selectorDrawable(accent: Int): StateListDrawable {
-        fun shape(fillAlpha: Int) = GradientDrawable().apply {
-            cornerRadius = dp(18f)
-            setColor(Color.argb(fillAlpha, Color.red(accent), Color.green(accent), Color.blue(accent)))
-            setStroke(dp(3f).toInt(), accent)
+        fun tint(a: Int) = Color.argb(a, Color.red(accent), Color.green(accent), Color.blue(accent))
+        fun card(fill: Int, glow: Int): android.graphics.drawable.LayerDrawable {
+            val outer = GradientDrawable().apply { cornerRadius = dp(24f); setColor(tint(glow)) }
+            val inner = GradientDrawable().apply {
+                cornerRadius = dp(20f)
+                setColor(tint(fill))
+                setStroke(dp(1.5f).toInt(), tint(0xCC))
+            }
+            return android.graphics.drawable.LayerDrawable(arrayOf(outer, inner)).apply {
+                val i = dp(3f).toInt()
+                setLayerInset(1, i, i, i, i)
+            }
         }
         return StateListDrawable().apply {
-            setEnterFadeDuration(90)
-            setExitFadeDuration(90)
-            addState(intArrayOf(android.R.attr.state_pressed), shape(0x66))
-            addState(intArrayOf(android.R.attr.state_focused), shape(0x38))
-            addState(intArrayOf(android.R.attr.state_selected), shape(0x38))
+            setEnterFadeDuration(110)
+            setExitFadeDuration(110)
+            addState(intArrayOf(android.R.attr.state_pressed), card(0x55, 0x30))
+            addState(intArrayOf(android.R.attr.state_focused), card(0x30, 0x1C))
+            addState(intArrayOf(android.R.attr.state_selected), card(0x30, 0x1C))
             addState(intArrayOf(), ColorDrawable(Color.TRANSPARENT))
         }
     }
@@ -457,7 +484,14 @@ class MainActivity : Activity() {
                 setPadding(dp(6f).toInt(), dp(2f).toInt(), dp(10f).toInt(), dp(2f).toInt())
                 setOnClickListener { onTap() }
             }
-            chip.addView(TextView(this).apply {
+            if (button == "START" || button == "SELECT") {
+                chip.addView(ImageView(this).apply {
+                    setImageResource(if (button == "START") R.drawable.ic_btn_start else R.drawable.ic_btn_select)
+                    setPadding(dp(3f).toInt(), dp(3f).toInt(), dp(3f).toInt(), dp(3f).toInt())
+                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(buttonColor(button)) }
+                    contentDescription = button
+                }, LinearLayout.LayoutParams(dp(18f).toInt(), dp(18f).toInt()))
+            } else chip.addView(TextView(this).apply {
                 text = button
                 setTextColor(Color.WHITE)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, if (button.length > 1) 8f else 10f)
@@ -509,13 +543,24 @@ class MainActivity : Activity() {
     private fun switchTab(direction: Int) {
         val list = availableTabs()
         val i = list.indexOf(currentTab())
-        selectTab(list[(i + direction + list.size) % list.size])
+        selectTab(list[(i + direction + list.size) % list.size], direction)
     }
 
-    private fun selectTab(tab: String) {
-        if (tab == currentTab()) return
+    private fun selectTab(tab: String, direction: Int = 0) {
+        val current = currentTab()
+        if (tab == current) return
+        val list = availableTabs()
+        val dir = if (direction != 0) direction else (list.indexOf(tab) - list.indexOf(current)).coerceIn(-1, 1)
         prefs.tabId = tab
         refreshGrid(null)
+        // A grade entra deslizando do lado da aba nova.
+        if (prefs.animations) {
+            grid.animate().cancel()
+            grid.translationX = dir * dp(40f)
+            grid.alpha = 0f
+            grid.animate().translationX(0f).alpha(1f).setDuration(180)
+                .setInterpolator(android.view.animation.DecelerateInterpolator()).withLayer().start()
+        }
     }
 
     private fun buildTabs() {
@@ -527,7 +572,8 @@ class MainActivity : Activity() {
             val selected = tab == current
             val count = tabCounts[tab] ?: 0
             val label = android.text.SpannableStringBuilder(tabLabel(tab)).apply {
-                if (allApps.isNotEmpty()) {
+                // Número só na aba selecionada (com muitas abas os números poluem).
+                if (allApps.isNotEmpty() && selected) {
                     val start = length
                     append("  $count")
                     setSpan(android.text.style.ForegroundColorSpan(if (selected) 0xB3FFFFFF.toInt() else 0x80FFFFFF.toInt()),
@@ -537,7 +583,7 @@ class MainActivity : Activity() {
             }
             val v = TextView(this).apply {
                 text = label
-                setTextColor(if (selected) Color.WHITE else 0xB3FFFFFF.toInt())
+                setTextColor(if (selected) Color.WHITE else 0x99FFFFFF.toInt())
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
                 typeface = if (selected) android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
                 else android.graphics.Typeface.DEFAULT
@@ -548,8 +594,7 @@ class MainActivity : Activity() {
                 setPadding(dp(14f).toInt(), 0, dp(14f).toInt(), 0)
                 background = if (selected) GradientDrawable().apply {
                     cornerRadius = dp(20f)
-                    setColor(Color.argb(0x40, Color.red(accent), Color.green(accent), Color.blue(accent)))
-                    setStroke(dp(1.5f).toInt(), accent)
+                    setColor(Color.argb(0x33, Color.red(accent), Color.green(accent), Color.blue(accent)))
                 } else getDrawable(R.drawable.chip_ripple)
                 setOnClickListener { selectTab(tab) }
             }
@@ -576,10 +621,83 @@ class MainActivity : Activity() {
     private fun highlight(pos: Int) {
         val old = adapter.selected
         adapter.selected = pos
+        grid.getChildAt(old - grid.firstVisiblePosition)?.findViewById<TextView>(R.id.label)?.setTextColor(0xD9FFFFFF.toInt())
+        grid.getChildAt(pos - grid.firstVisiblePosition)?.findViewById<TextView>(R.id.label)?.setTextColor(Color.WHITE)
+        adapter.itemOrNull(pos)?.let { if (prefs.ambient == Prefs.Ambient.APP) setAmbient(it.color) }
         if (!prefs.animations) return
         grid.getChildAt(old - grid.firstVisiblePosition)?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(120)?.start()
         grid.getChildAt(pos - grid.firstVisiblePosition)?.animate()
             ?.scaleX(AppAdapter.SELECTED_SCALE)?.scaleY(AppAdapter.SELECTED_SCALE)?.setDuration(120)?.start()
+    }
+
+    // ================================================================ Fundo dinâmico
+
+    private var ambientColor = Color.TRANSPARENT
+    private var ambientAnim: android.animation.ValueAnimator? = null
+    private var wallpaperColor: Int? = null
+    private val ambientDrawable = GradientDrawable().apply {
+        gradientType = GradientDrawable.RADIAL_GRADIENT
+        setGradientCenter(0.5f, 0f)
+    }
+
+    /** Aplica o modo do fundo dinâmico (desligado, cor do app ou do papel de parede). */
+    private fun applyAmbient() {
+        when (prefs.ambient) {
+            Prefs.Ambient.OFF -> { ambient.visibility = View.GONE; return }
+            Prefs.Ambient.WALLPAPER -> setAmbient(wallpaperColor ?: prefs.accent.color)
+            Prefs.Ambient.APP -> setAmbient(adapter.itemOrNull(grid.selectedItemPosition)?.color ?: prefs.accent.color)
+        }
+        ambient.visibility = View.VISIBLE
+    }
+
+    /** Troca a cor do brilho com uma transição curta. */
+    private fun setAmbient(target: Int) {
+        if (ambient.background !== ambientDrawable) ambient.background = ambientDrawable
+        val w = maxOf(ambient.width, ambient.height, resources.displayMetrics.widthPixels)
+        ambientDrawable.gradientRadius = w * 0.85f
+        if (target == ambientColor) return
+        ambientAnim?.cancel()
+        fun paint(c: Int) {
+            ambientDrawable.colors = intArrayOf(Color.argb(0x52, Color.red(c), Color.green(c), Color.blue(c)), Color.TRANSPARENT)
+        }
+        if (!prefs.animations || ambientColor == Color.TRANSPARENT) {
+            ambientColor = target; paint(target); return
+        }
+        ambientAnim = android.animation.ValueAnimator.ofArgb(ambientColor, target).apply {
+            duration = 320
+            addUpdateListener { paint(it.animatedValue as Int) }
+            start()
+        }
+        ambientColor = target
+    }
+
+    // ================================================================ Continuar
+
+    /** Fileira com os últimos apps abertos, só na aba Todos. Navegável pelo controle (direcional para cima). */
+    private fun buildContinue() {
+        val recents = if (prefs.showContinue && currentTab() == Prefs.TAB_ALL) AppRepository.recent(allApps, prefs, 8) else emptyList()
+        val wasVisible = continueRow.visibility == View.VISIBLE
+        continueItems.removeAllViews()
+        continueRow.visibility = if (recents.isEmpty()) View.GONE else View.VISIBLE
+        val size = dp(44f).toInt()
+        val accent = prefs.accent.color
+        for (app in recents) {
+            val cell = android.widget.FrameLayout(this).apply {
+                tag = app
+                isFocusable = true
+                isClickable = true
+                background = selectorDrawable(accent)
+                setPadding(dp(8f).toInt(), dp(6f).toInt(), dp(8f).toInt(), dp(6f).toInt())
+                contentDescription = app.label
+                setOnClickListener { launchApp(app, this) }
+                setOnLongClickListener { appMenuFor(app, this); true }
+                setOnFocusChangeListener { _, has -> if (has && prefs.ambient == Prefs.Ambient.APP) setAmbient(app.color) }
+                addView(ImageView(this@MainActivity).apply { setImageBitmap(app.icon) }, android.widget.FrameLayout.LayoutParams(size, size))
+            }
+            continueItems.addView(cell)
+        }
+        // A grade perdeu/ganhou altura: recalcula o tamanho dos ícones deitado.
+        if (wasVisible != (continueRow.visibility == View.VISIBLE)) grid.recomputeSpec()
     }
 
     // ================================================================ Controles
@@ -588,10 +706,16 @@ class MainActivity : Activity() {
         val confirm = if (prefs.confirmWithB) KeyEvent.KEYCODE_BUTTON_B else KeyEvent.KEYCODE_BUTTON_A
         val cancel = if (prefs.confirmWithB) KeyEvent.KEYCODE_BUTTON_A else KeyEvent.KEYCODE_BUTTON_B
         val handled = when (event.keyCode) {
-            confirm -> { onPress(event) { launch(grid.selectedItemPosition) }; true }
+            confirm -> { onPress(event) {
+                val f = currentFocus
+                if (f?.tag is AppEntry) launchApp(f.tag as AppEntry, f) else launch(grid.selectedItemPosition)
+            }; true }
             cancel -> true // já estamos no início
             KeyEvent.KEYCODE_BUTTON_X,
-            KeyEvent.KEYCODE_BUTTON_Y -> { onPress(event) { appMenu(grid.selectedItemPosition) }; true }
+            KeyEvent.KEYCODE_BUTTON_Y -> { onPress(event) {
+                val f = currentFocus
+                if (f?.tag is AppEntry) appMenuFor(f.tag as AppEntry, f) else appMenu(grid.selectedItemPosition)
+            }; true }
             KeyEvent.KEYCODE_BUTTON_START,
             KeyEvent.KEYCODE_MENU -> { onPress(event) { launcherMenu() }; true }
             KeyEvent.KEYCODE_BUTTON_SELECT -> { onPress(event) { customizeMenu() }; true }
@@ -639,6 +763,7 @@ class MainActivity : Activity() {
             adapter.warmLabels(apps.map { it.label })
             main.post {
                 loading = false
+                adapter.placeholders = 0
                 loadedIconPx = px
                 allApps = apps
                 refreshGrid()
@@ -655,6 +780,8 @@ class MainActivity : Activity() {
         empty.setText(R.string.loading_empty)
         empty.visibility = if (visible.isEmpty() && allApps.isNotEmpty()) View.VISIBLE else View.GONE
         buildTabs()
+        buildContinue()
+        applyAmbient()
         if (!Diag.startupLogged && visible.isNotEmpty()) {
             Diag.startupLogged = true
             val sinceStart = android.os.SystemClock.elapsedRealtime() - Diag.appStart
@@ -665,15 +792,24 @@ class MainActivity : Activity() {
 
     private fun launch(pos: Int) {
         val app = adapter.itemOrNull(pos) ?: return
+        launchApp(app, grid.getChildAt(pos - grid.firstVisiblePosition))
+    }
+
+    /** Abre o app; com animações ligadas, a tela cresce a partir do ícone. */
+    private fun launchApp(app: AppEntry, source: View?) {
         val intent = Intent(Intent.ACTION_MAIN)
             .addCategory(Intent.CATEGORY_LAUNCHER)
             .setComponent(app.component)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        val options = if (prefs.animations && source != null && source.width > 0)
+            android.app.ActivityOptions.makeScaleUpAnimation(source, 0, 0, source.width, source.height).toBundle()
+        else null
         try {
-            startActivity(intent)
+            startActivity(intent, options)
             prefs.recordLaunch(app.component)
             orderDirty = true
         } catch (e: Exception) {
+            Diag.error("Abrir", "falha ao abrir ${app.component.packageName}", e)
             toast(getString(R.string.cant_open, app.label))
             AppRepository.invalidate(app.component.packageName)
             loadApps()
@@ -682,23 +818,29 @@ class MainActivity : Activity() {
 
     private fun appMenu(pos: Int) {
         val app = adapter.itemOrNull(pos) ?: return
+        appMenuFor(app, grid.getChildAt(pos - grid.firstVisiblePosition))
+    }
+
+    private fun appMenuFor(app: AppEntry, source: View?) {
         sheet.show(
             app.label,
             listOf(
-                MenuSheet.Row(getString(R.string.open)) { launch(pos) },
-                MenuSheet.Row(getString(if (app.pinned) R.string.unpin else R.string.pin)) {
+                MenuSheet.Row(getString(R.string.open), icon = R.drawable.ic_m_open) { launchApp(app, source) },
+                MenuSheet.Row(getString(if (app.pinned) R.string.unpin else R.string.pin), icon = R.drawable.ic_m_pin) {
                     prefs.togglePin(app.component); loadApps()
                 },
-                MenuSheet.Row(getString(R.string.rename)) { renameDialog(app) },
-                MenuSheet.Row("Categoria", value = app.category.label, submenu = true) { categoryDialog(app) },
-                MenuSheet.Row(getString(R.string.hide)) {
+                MenuSheet.Row(getString(R.string.rename), icon = R.drawable.ic_m_edit) { renameDialog(app) },
+                MenuSheet.Row("Categoria", value = app.category.label, submenu = true, icon = R.drawable.ic_m_category) {
+                    categoryDialog(app)
+                },
+                MenuSheet.Row(getString(R.string.hide), icon = R.drawable.ic_m_eyeoff) {
                     prefs.hide(app.component); refreshGrid(null)
                     toast(getString(R.string.hide_toast, app.label))
                 },
-                MenuSheet.Row(getString(R.string.app_info)) { openAppInfo(app.component) },
-                MenuSheet.Row(getString(R.string.uninstall), danger = true) { uninstall(app.component) },
+                MenuSheet.Row(getString(R.string.app_info), icon = R.drawable.ic_m_info) { openAppInfo(app.component) },
+                MenuSheet.Row(getString(R.string.uninstall), danger = true, icon = R.drawable.ic_m_delete) { uninstall(app.component) },
             ),
-            subtitle = app.component.packageName,
+            subtitle = app.category.label + " · " + app.component.packageName,
         )
     }
 
@@ -784,19 +926,18 @@ class MainActivity : Activity() {
     private fun launcherMenu() {
         val hiddenCount = prefs.hidden.size
         val rows = buildList {
-            add(MenuSheet.Row(getString(R.string.customize), submenu = true) { customizeMenu() })
-            add(MenuSheet.Row(getString(R.string.choose_wallpaper)) { pickWallpaper() })
-            if (prefs.wallpaperUri != null) add(MenuSheet.Row(getString(R.string.remove_wallpaper)) { removeWallpaper() })
-            add(MenuSheet.Row(getString(R.string.hidden_apps), value = hiddenCount.takeIf { it > 0 }?.toString(), submenu = true) {
-                hiddenAppsDialog()
-            })
-            add(MenuSheet.Row(getString(R.string.refresh)) { AppRepository.invalidate(null); loadApps() })
-            add(MenuSheet.Row(getString(R.string.choose_home)) {
+            add(MenuSheet.Row(getString(R.string.customize), submenu = true, icon = R.drawable.ic_m_tune) { customizeMenu() })
+            add(MenuSheet.Row(getString(R.string.choose_wallpaper), icon = R.drawable.ic_m_image) { pickWallpaper() })
+            if (prefs.wallpaperUri != null) add(MenuSheet.Row(getString(R.string.remove_wallpaper), icon = R.drawable.ic_m_image) { removeWallpaper() })
+            add(MenuSheet.Row(getString(R.string.hidden_apps), value = hiddenCount.takeIf { it > 0 }?.toString(), submenu = true,
+                icon = R.drawable.ic_m_eyeoff) { hiddenAppsDialog() })
+            add(MenuSheet.Row(getString(R.string.refresh), icon = R.drawable.ic_m_refresh) { AppRepository.invalidate(null); loadApps() })
+            add(MenuSheet.Row(getString(R.string.choose_home), icon = R.drawable.ic_m_home) {
                 if (!startSafely(Intent(Settings.ACTION_HOME_SETTINGS))) startSafely(Intent(Settings.ACTION_SETTINGS))
             })
-            add(MenuSheet.Row(getString(R.string.android_settings)) { startSafely(Intent(Settings.ACTION_SETTINGS)) })
+            add(MenuSheet.Row(getString(R.string.android_settings), icon = R.drawable.ic_settings) { startSafely(Intent(Settings.ACTION_SETTINGS)) })
             add(MenuSheet.Row("Diagnóstico", value = if (Diag.hasCrash) "erro salvo" else null,
-                submenu = true) { diagnosticsMenu() })
+                submenu = true, icon = R.drawable.ic_m_pulse) { diagnosticsMenu() })
         }
         sheet.show(getString(R.string.app_name), rows, subtitle = "Versão ${versionName()}")
     }
@@ -806,45 +947,60 @@ class MainActivity : Activity() {
 
     private fun onOff(b: Boolean) = if (b) "Ligado" else "Desligado"
 
-    /** Personalização: opções liga/desliga mudam na hora sem fechar; listas abrem um submenu. */
-    private fun customizeMenu(focus: Int = 0) {
-        fun toggleRow(text: String, get: () -> Boolean, set: (Boolean) -> Unit) =
-            MenuSheet.Row(text, value = onOff(get()), closeOnClick = false) { h ->
+    /** Personalização em seções. Opções liga/desliga mudam na hora; listas abrem um submenu. */
+    private fun customizeMenu(focus: Int = 1) {
+        val rows = mutableListOf<MenuSheet.Row>()
+        fun section(title: String) { rows += MenuSheet.Row(title, header = true) }
+        fun toggleRow(text: String, icon: Int, get: () -> Boolean, set: (Boolean) -> Unit) {
+            rows += MenuSheet.Row(text, value = onOff(get()), closeOnClick = false, icon = icon) { h ->
                 set(!get()); applyAppearance(); h.setValue(onOff(get()))
             }
-
-        val rows = mutableListOf<MenuSheet.Row>()
-        fun <T> choiceRow(text: String, options: List<T>, current: T, label: (T) -> String, set: (T) -> Unit) {
+        }
+        fun <T> choiceRow(text: String, icon: Int, options: List<T>, current: T, label: (T) -> String, set: (T) -> Unit) {
             val index = rows.size
-            rows += MenuSheet.Row(text, value = label(current), submenu = true) {
+            rows += MenuSheet.Row(text, value = label(current), submenu = true, icon = icon) {
                 choose(text, options, current, label, index, set)
             }
         }
-
         val colsLabel = { n: Int -> if (n == 0) "Automático" else "$n" }
-        choiceRow("Tamanho dos ícones", Prefs.IconSize.entries, prefs.iconSize, { it.label }) { prefs.iconSize = it }
-        choiceRow("Colunas (em pé)", listOf(0, 3, 4, 5, 6, 7), prefs.columnsPortrait, colsLabel) { prefs.columnsPortrait = it }
-        choiceRow("Colunas (deitado)", listOf(0, 5, 6, 7, 8, 9, 10, 11, 12), prefs.columnsLandscape, colsLabel) { prefs.columnsLandscape = it }
-        choiceRow("Espaço entre linhas", Prefs.Spacing.entries, prefs.spacing, { it.label }) { prefs.spacing = it }
-        choiceRow("Tamanho dos nomes", Prefs.TextSize.entries, prefs.textSize, { it.label }) { prefs.textSize = it }
-        choiceRow("Cor de destaque", Prefs.Accent.entries, prefs.accent, { it.label }) { prefs.accent = it }
-        choiceRow("Fundo", Prefs.Background.entries, prefs.background, { it.label }) { prefs.background = it }
-        choiceRow("Escurecer papel de parede", Prefs.Dim.entries, prefs.dim, { it.label }) { prefs.dim = it }
+
+        section("Aparência")
+        choiceRow("Cor de destaque", R.drawable.ic_m_palette, Prefs.Accent.entries, prefs.accent, { it.label }) { prefs.accent = it }
+        choiceRow("Fundo", R.drawable.ic_m_image, Prefs.Background.entries, prefs.background, { it.label }) { prefs.background = it }
+        choiceRow("Fundo dinâmico", R.drawable.ic_m_glow, Prefs.Ambient.entries, prefs.ambient, { it.label }) { prefs.ambient = it }
+        choiceRow("Formato dos ícones", R.drawable.ic_m_shape, Prefs.IconShape.entries, prefs.iconShape, { it.label }) {
+            prefs.iconShape = it; loadApps()
+        }
+        choiceRow("Escurecer papel de parede", R.drawable.ic_m_dim, Prefs.Dim.entries, prefs.dim, { it.label }) { prefs.dim = it }
+        toggleRow("Animações", R.drawable.ic_m_anim, { prefs.animations }) { prefs.animations = it }
+
+        section("Grade")
+        choiceRow("Tamanho dos ícones", R.drawable.ic_m_grid, Prefs.IconSize.entries, prefs.iconSize, { it.label }) { prefs.iconSize = it }
+        choiceRow("Colunas (em pé)", R.drawable.ic_m_columns, listOf(0, 3, 4, 5, 6, 7), prefs.columnsPortrait, colsLabel) { prefs.columnsPortrait = it }
+        choiceRow("Colunas (deitado)", R.drawable.ic_m_columns, listOf(0, 5, 6, 7, 8, 9, 10, 11, 12), prefs.columnsLandscape, colsLabel) { prefs.columnsLandscape = it }
+        choiceRow("Espaço entre linhas", R.drawable.ic_m_spacing, Prefs.Spacing.entries, prefs.spacing, { it.label }) { prefs.spacing = it }
+        toggleRow("Nomes dos apps", R.drawable.ic_m_label, { prefs.showLabels }) { prefs.showLabels = it }
+        choiceRow("Tamanho dos nomes", R.drawable.ic_m_textsize, Prefs.TextSize.entries, prefs.textSize, { it.label }) { prefs.textSize = it }
+
+        section("Abas e ordem")
         run {
             val index = rows.size
             val shown = Category.entries.count { it.name !in prefs.hiddenTabs && (tabCounts[it.name] ?: 0) > 0 }
-            rows += MenuSheet.Row("Abas (categorias)", value = "$shown visíveis", submenu = true) { tabsDialog(index) }
+            rows += MenuSheet.Row("Abas (categorias)", value = "$shown visíveis", submenu = true, icon = R.drawable.ic_m_tabs) { tabsDialog(index) }
         }
-        choiceRow("Ordenar apps", Prefs.Sort.entries, prefs.sort, { it.label }) { prefs.sort = it; refreshGrid(null) }
-        rows += toggleRow("Nomes dos apps", { prefs.showLabels }) { prefs.showLabels = it }
-        rows += toggleRow("Dicas dos botões (tela deitada)", { prefs.showHints }) { prefs.showHints = it }
-        rows += toggleRow("Tela cheia", { prefs.fullscreen }) { prefs.fullscreen = it; applyFullscreen() }
-        rows += toggleRow("Animações", { prefs.animations }) { prefs.animations = it }
-        rows += MenuSheet.Row("Botão de confirmar", value = confirmLabel(), closeOnClick = false) { h ->
+        choiceRow("Ordenar apps", R.drawable.ic_m_sort, Prefs.Sort.entries, prefs.sort, { it.label }) { prefs.sort = it; refreshGrid(null) }
+        toggleRow("Fileira Continuar", R.drawable.ic_m_recent, { prefs.showContinue }) { prefs.showContinue = it; buildContinue() }
+
+        section("Controles e tela")
+        rows += MenuSheet.Row("Botão de confirmar", value = confirmLabel(), closeOnClick = false, icon = R.drawable.ic_m_gamepad) { h ->
             prefs.confirmWithB = !prefs.confirmWithB; applyAppearance(); h.setValue(confirmLabel())
         }
-        rows += MenuSheet.Row(getString(R.string.reset), danger = true) {
-            prefs.resetAppearance(); applyAppearance(); refreshGrid(); customizeMenu(rows.size - 1)
+        toggleRow("Dicas dos botões (tela deitada)", R.drawable.ic_m_hint, { prefs.showHints }) { prefs.showHints = it }
+        toggleRow("Tela cheia", R.drawable.ic_m_fullscreen, { prefs.fullscreen }) { prefs.fullscreen = it; applyFullscreen() }
+
+        rows += MenuSheet.Row("", header = true)
+        rows += MenuSheet.Row(getString(R.string.reset), danger = true, icon = R.drawable.ic_m_reset) {
+            prefs.resetAppearance(); applyAppearance(); loadApps(); customizeMenu(rows.size - 1)
         }
         sheet.show(getString(R.string.customize), rows, focus = focus)
     }
@@ -901,7 +1057,9 @@ class MainActivity : Activity() {
     private fun removeWallpaper() {
         releaseWallpaperPermission()
         prefs.wallpaperUri = null
+        wallpaperColor = null
         showWallpaper(null)
+        applyAmbient()
     }
 
     private fun loadWallpaper() {
@@ -919,14 +1077,28 @@ class MainActivity : Activity() {
                     decoder.setTargetSampleSize(sample)
                 }
             } catch (e: Exception) {
+                Diag.error("Papel de parede", "não carregou", e)
                 null
             }
+            // Cor principal do papel de parede (para o fundo dinâmico), numa cópia bem pequena.
+            val color = if (bmp == null) null else runCatching {
+                val small = ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, Uri.parse(saved))) { d, info, _ ->
+                    d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    val largest = maxOf(info.size.width, info.size.height)
+                    var sample = 1
+                    while (largest / (sample * 2) >= 64) sample *= 2
+                    d.setTargetSampleSize(sample)
+                }
+                IconRenderer.dominantColor(small).also { small.recycle() }
+            }.getOrNull()
             main.post {
                 if (bmp == null) {
                     prefs.wallpaperUri = null
                     toast(getString(R.string.wallpaper_error))
                 }
+                wallpaperColor = color
                 showWallpaper(bmp)
+                applyAmbient()
             }
         }
     }

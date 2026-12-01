@@ -19,6 +19,13 @@
         android:layout_height="match_parent"
         android:visibility="gone" />
 
+    <!-- Fundo dinâmico: brilho suave na cor do app selecionado (ou do papel de parede) -->
+    <View
+        android:id="@+id/ambient"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -58,12 +65,51 @@
                 android:layout_width="40dp"
                 android:layout_height="40dp"
                 android:layout_marginStart="8dp"
-                android:background="@drawable/pill_bg"
+                android:background="@drawable/chip_ripple"
                 android:clickable="true"
                 android:contentDescription="@string/settings"
+                android:alpha="0.85"
                 android:focusable="false"
                 android:padding="10dp"
                 android:src="@drawable/ic_settings" />
+        </LinearLayout>
+
+        <!-- Fileira "Continuar": últimos apps abertos (só na aba Todos) -->
+        <LinearLayout
+            android:id="@+id/continue_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="20dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="12dp"
+            android:visibility="gone">
+
+            <TextView
+                style="@style/HeaderText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="10dp"
+                android:alpha="0.6"
+                android:fontFamily="sans-serif-medium"
+                android:letterSpacing="0.08"
+                android:text="@string/continue_label"
+                android:textSize="11sp" />
+
+            <HorizontalScrollView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:clipToPadding="false"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/continue_items"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
         </LinearLayout>
 
         <FrameLayout

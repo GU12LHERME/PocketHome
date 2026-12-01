@@ -38,6 +38,10 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         /** Se false, o menu continua aberto após o clique (para ligar/desligar opções). */
         val closeOnClick: Boolean = true,
         val danger: Boolean = false,
+        /** Ícone pequeno à esquerda (drawable). */
+        val icon: Int? = null,
+        /** Título de seção (não é clicável). */
+        val header: Boolean = false,
         val action: (Handle) -> Unit = {},
     )
 
@@ -120,7 +124,10 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         current = dialog
         Diag.menuOpen = true
 
-        if (extra != null) extra.requestFocus() else rowViews.getOrNull(focus.coerceIn(0, (rowViews.size - 1).coerceAtLeast(0)))?.let { v ->
+        // Foca a linha pedida (ou a próxima clicável, se for um título de seção).
+        val target = (focus.coerceAtLeast(0) until rowViews.size).firstOrNull { !rows[it].header }
+            ?: rowViews.indices.firstOrNull { !rows[it].header }
+        if (extra != null) extra.requestFocus() else target?.let { rowViews[it] }?.let { v ->
             v.requestFocus()
             scroll.post { scroll.smoothScrollTo(0, (v.top - dp(48)).coerceAtLeast(0)) }
         }
@@ -209,6 +216,15 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
     }
 
     private fun buildRow(row: Row): View {
+        if (row.header) return TextView(activity).apply {
+            text = row.text.uppercase()
+            setTextColor(accent)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            letterSpacing = 0.08f
+            setPadding(dp(18), dp(14), dp(18), dp(4))
+            isFocusable = false
+        }
         val textView = TextView(activity).apply {
             text = row.text
             setTextColor(if (row.danger) 0xFFFF8A80.toInt() else Color.WHITE)
@@ -227,6 +243,11 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
             visibility = if (row.checked != null) View.VISIBLE else View.GONE
             row.checked?.let { styleCheck(this, it) }
         }
+        val iconView = ImageView(activity).apply {
+            visibility = if (row.icon != null) View.VISIBLE else View.GONE
+            row.icon?.let { setImageResource(it) }
+            alpha = 0.85f
+        }
         val arrow = ImageView(activity).apply {
             setImageResource(R.drawable.ic_chevron)
             alpha = 0.5f
@@ -241,6 +262,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
             isClickable = true
             background = rowBackground()
             addView(checkView, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(14) })
+            addView(iconView, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(16) })
             addView(textView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(valueView)
             addView(arrow, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginStart = dp(6) })
