@@ -77,10 +77,26 @@ Menu → Avançado, em seções:
 ## Testes automáticos
 
 A cada versão, o GitHub:
-- roda os **testes de unidade** (detecção de categorias) — se uma regra mudar sem querer, o build falha;
-- roda o **lint** (análise estática); o relatório fica nos artefatos "logs";
-- abre o launcher num **emulador Android 13**, aperta vários botões (abas, menus, opções, giro de tela)
-  e confere se ele não travou; o print da tela e o logcat ficam no artefato "teste-emulador".
+- roda os **testes de unidade**: detecção de categorias, contas da grade (colunas, tamanhos dos
+  ícones deitado), ajuste das abas, Restaurar padrão, limpeza de apps desinstalados — se algo
+  mudar sem querer, o build falha;
+- roda o **lint** (análise estática); a lista completa aparece no registro do build;
+- abre o launcher num **emulador Android 13** (roteiro em `.github/emulador.sh`), navega pelos
+  menus em pé e deitado e confere se ele não travou; as capturas de cada tela e o logcat ficam
+  no artefato "teste-emulador".
+
+## Organização do código
+
+| Arquivo | O quê |
+|---|---|
+| `MainActivity.kt` | ciclo de vida, controle (botões), receptor de apps instalados |
+| `AppsGrid.kt` | carregar apps, grade, fileira Continuar, abrir app |
+| `Tabs.kt` | barra de abas |
+| `Appearance.kt` | cores, grade, dicas, ondas, fundo dinâmico, tela cheia |
+| `Wallpaper.kt` | papel de parede |
+| `Menus.kt` / `MenuSheet.kt` | menus (conteúdo / componente) |
+| `DiagnosticsMenu.kt`, `Diag.kt`, `DiagReports.kt` | Avançado (diagnóstico) |
+| `LayoutMath.kt` | contas de layout sem Android (testadas) |
 
 ## Download
 
