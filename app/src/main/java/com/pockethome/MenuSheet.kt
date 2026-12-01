@@ -31,9 +31,9 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
     /** Uma linha do menu. */
     class Row(
         val text: String,
-        val value: String? = null,
+        var value: String? = null,
         /** null = sem marcador; true/false = marcador de seleção (escolha única ou várias). */
-        val checked: Boolean? = null,
+        var checked: Boolean? = null,
         /** Linha que abre outro menu (mostra uma seta). */
         val submenu: Boolean = false,
         /** Se false, o menu continua aberto após o clique (para ligar/desligar opções). */
@@ -49,9 +49,30 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
     )
 
     /** Permite atualizar a linha sem fechar o menu. */
-    inner class Handle(private val valueView: TextView, private val checkView: ImageView) {
-        fun setValue(v: String) { valueView.text = v; valueView.visibility = View.VISIBLE }
-        fun setChecked(c: Boolean) = styleCheck(checkView, c)
+    inner class Handle(private val row: Row, private val valueView: TextView, private val checkView: ImageView) {
+        fun setValue(v: String) { row.value = v; valueView.text = v; valueView.visibility = View.VISIBLE }
+        fun setChecked(c: Boolean) { row.checked = c; styleCheck(checkView, c) }
+    }
+
+    /** O que foi mostrado por último, para refazer o menu ao girar a tela. */
+    private class Shown(
+        val title: String, val rows: List<Row>, val subtitle: String?, val footer: Row?,
+        val extra: View?, val onCancel: (() -> Unit)?, val grid: Boolean,
+    )
+    private var shown: Shown? = null
+    private var shownViews: List<View> = emptyList()
+
+    /**
+     * Girou a tela com um menu aberto: refaz o menu no tamanho novo, com o foco no mesmo item
+     * (antes o menu simplesmente fechava).
+     */
+    fun relayout() {
+        val d = current ?: return
+        val s = shown ?: return
+        if (!d.isShowing) return
+        val focused = shownViews.indexOfFirst { it.hasFocus() }.coerceAtLeast(0)
+        (s.extra?.parent as? ViewGroup)?.removeView(s.extra)
+        show(s.title, s.rows, focused, s.subtitle, s.footer, s.extra, s.onCancel, s.grid)
     }
 
     private var current: Dialog? = null
@@ -61,6 +82,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         current?.setOnCancelListener(null)
         current?.dismiss()
         current = null
+        shown = null
     }
 
     fun show(
@@ -118,6 +140,8 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
 
         dismiss()
         pressedHere.clear()
+        shown = Shown(title, rows, subtitle, footer, extra, onCancel, grid)
+        shownViews = rowViews
         val dialog = Dialog(activity, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar)
         dialog.setContentView(card)
         dialog.window?.apply {
@@ -326,7 +350,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
                 topMargin = dp(2)
             })
         }
-        val handle = Handle(valueView, checkView)
+        val handle = Handle(row, valueView, checkView)
         tile.setOnClickListener {
             if (row.closeOnClick) dismiss()
             row.action(handle)
@@ -422,7 +446,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
             addView(valueView)
             addView(arrow, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginStart = dp(6) })
         }
-        val handle = Handle(valueView, checkView)
+        val handle = Handle(row, valueView, checkView)
         view.setOnClickListener {
             if (row.closeOnClick) dismiss()
             row.action(handle)

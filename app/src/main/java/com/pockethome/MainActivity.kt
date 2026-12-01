@@ -289,7 +289,7 @@ class MainActivity : Activity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         Diag.log("Tela", "girou: ${newConfig.screenWidthDp}×${newConfig.screenHeightDp} dp")
-        sheet.dismiss()
+        sheet.relayout()
         // Antes refazia toda a aparência (fundo, abas, recursos). Agora só o que depende da tela.
         updateHintsVisibility()
         grid.recomputeSpec()
@@ -362,6 +362,7 @@ class MainActivity : Activity() {
         buildHints(hints)
         hints.visibility = if (prefs.showHints && wide) View.VISIBLE else View.GONE
         buildTabs()
+        buildContinue() // o cartão de seleção da fileira usa a cor de destaque
 
         adapter.notifyDataSetChanged()
         applyAmbient()

@@ -258,6 +258,7 @@ internal fun MainActivity.resetEverythingNow() {
     showWallpaper(null)
     stopHud(); hud.visibility = View.GONE
     Diag.applyStrictMode(false)
+    Diag.setWatchdog(false) // a opção foi apagada, mas o vigia continuava rodando
     applyAppearance()
     applyFullscreen()
     loadApps()
