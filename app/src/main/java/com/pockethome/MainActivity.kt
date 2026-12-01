@@ -78,6 +78,11 @@ class MainActivity : Activity() {
         clockBox = findViewById(R.id.clock_box)
         hints = findViewById(R.id.hints)
         battery = findViewById(R.id.battery)
+        // Toque: engrenagem abre o menu; tocar e segurar abre direto a personalização.
+        findViewById<View>(R.id.settings).apply {
+            setOnClickListener { launcherMenu() }
+            setOnLongClickListener { customizeMenu(); true }
+        }
 
         val locale = Locale.getDefault()
         findViewById<TextClock>(R.id.time).apply { format12Hour = "h:mm"; format24Hour = "HH:mm" }
@@ -226,36 +231,48 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Dicas em "chips": botão colorido + ação. */
+    /** Dicas em "chips": botão colorido + ação. Cada chip também funciona pelo toque. */
     private fun buildHints() {
         hints.removeAllViews()
         val confirm = if (prefs.confirmWithB) "B" else "A"
-        listOf(confirm to "Abrir", "X" to "Opções", "START" to "Menu", "SELECT" to "Personalizar")
-            .forEachIndexed { i, (button, action) ->
-                val glyph = TextView(this).apply {
-                    text = button
-                    setTextColor(Color.WHITE)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, if (button.length > 1) 9f else 11f)
-                    typeface = android.graphics.Typeface.DEFAULT_BOLD
-                    gravity = Gravity.CENTER
-                    minWidth = dp(20f).toInt()
-                    minHeight = dp(20f).toInt()
-                    val pad = if (button.length > 1) dp(6f).toInt() else 0
-                    setPadding(pad, 0, pad, 0)
-                    background = GradientDrawable().apply {
-                        cornerRadius = dp(10f)
-                        setColor(buttonColor(button))
-                    }
-                }
-                val label = TextView(this).apply {
-                    text = action
-                    setTextColor(Color.WHITE)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                    setPadding(dp(6f).toInt(), 0, if (i < 3) dp(14f).toInt() else 0, 0)
-                }
-                hints.addView(glyph)
-                hints.addView(label)
+        val chips = listOf<Triple<String, String, () -> Unit>>(
+            Triple(confirm, "Abrir") { launch(grid.selectedItemPosition) },
+            Triple("X", "Opções") { appMenu(grid.selectedItemPosition) },
+            Triple("START", "Menu") { launcherMenu() },
+            Triple("SELECT", "Personalizar") { customizeMenu() },
+        )
+        chips.forEachIndexed { i, (button, action, onTap) ->
+            val chip = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                isClickable = true
+                isFocusable = false
+                setPadding(dp(4f).toInt(), dp(2f).toInt(), if (i < chips.size - 1) dp(10f).toInt() else dp(4f).toInt(), dp(2f).toInt())
+                setOnClickListener { onTap() }
             }
+            chip.addView(TextView(this).apply {
+                text = button
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (button.length > 1) 9f else 11f)
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                minWidth = dp(20f).toInt()
+                minHeight = dp(20f).toInt()
+                val pad = if (button.length > 1) dp(6f).toInt() else 0
+                setPadding(pad, 0, pad, 0)
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(10f)
+                    setColor(buttonColor(button))
+                }
+            })
+            chip.addView(TextView(this).apply {
+                text = action
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setPadding(dp(6f).toInt(), 0, 0, 0)
+            })
+            hints.addView(chip)
+        }
     }
 
     private fun buttonColor(button: String) = when (button) {
