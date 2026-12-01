@@ -58,3 +58,8 @@ Menu → Diagnóstico tem ferramentas para achar bugs e lentidão:
 - **Gerar relatório completo**: aparelho, tela, configurações, medições e eventos, para compartilhar
 
 O CI também roda o lint (análise estática) a cada build; o relatório fica nos artefatos "logs".
+
+## Download
+
+Link direto, sempre da versão mais nova:
+https://github.com/GU12LHERME/PocketHome/releases/latest/download/PocketHome.apk
