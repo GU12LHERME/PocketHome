@@ -174,7 +174,7 @@ class MainActivity : Activity() {
         })
         // Aviso de travamento anterior (o arquivo é verificado fora da thread principal).
         main.postDelayed({
-            if (Diag.hasCrash) toast("O launcher fechou inesperadamente antes. Veja em Menu → Diagnóstico")
+            if (Diag.hasCrash) toast(getString(R.string.crashed_before))
         }, 1500)
         // Primeira abertura: guia de controles.
         if (!prefs.guideSeen) main.postDelayed({ if (!isFinishing) showGuide(firstRun = true) }, 700)

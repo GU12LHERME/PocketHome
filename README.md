@@ -50,9 +50,9 @@ esconder as que não quiser em Personalizar → Abas e ordem.
 A categoria vem da que o app declara ao Android e de nomes conhecidos (emuladores, bancos, apps do
 governo, lojas...). Se algum ficar no lugar errado: X → Categoria.
 
-## Diagnóstico
+## Diagnóstico (Menu → Avançado)
 
-Menu → Diagnóstico, em seções:
+Menu → Avançado, em seções:
 
 **Medições**
 - **Painel de desempenho**: FPS, quadros travados, memória, cache e grade, ao vivo

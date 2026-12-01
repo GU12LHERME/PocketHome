@@ -51,7 +51,7 @@ internal fun MainActivity.tabsDialog(index: Int) {
     val hidden = prefs.hiddenTabs.toMutableSet()
     val ids = listOf(Prefs.TAB_FAV) + Category.entries.map { it.name }
     sheet.show(
-        "Abas",
+        getString(R.string.tabs_visible),
         ids.map { id ->
             MenuSheet.Row(tabLabel(id), value = (tabCounts[id] ?: 0).toString(), checked = id !in hidden, closeOnClick = false) { h ->
                 if (id in hidden) hidden -= id else hidden += id
@@ -100,22 +100,22 @@ internal fun MainActivity.hiddenAppsDialog() {
 internal fun MainActivity.launcherMenu(focus: Int = 1) {
     val hiddenCount = prefs.hidden.size
     val rows = buildList {
-        add(MenuSheet.Row("Launcher", header = true))
+        add(MenuSheet.Row(getString(R.string.section_launcher), header = true))
         add(MenuSheet.Row(getString(R.string.customize), value = prefs.currentTheme()?.let { "Tema ${it.label}" },
             submenu = true, icon = R.drawable.ic_m_tune) { customizeMenu() })
         add(MenuSheet.Row(getString(R.string.hidden_apps), value = if (hiddenCount > 0) "$hiddenCount ocultos" else "Nenhum",
             submenu = true, icon = R.drawable.ic_m_eyeoff) { hiddenAppsDialog() })
         add(MenuSheet.Row(getString(R.string.refresh), icon = R.drawable.ic_m_refresh) { AppRepository.invalidate(null); loadApps() })
-        add(MenuSheet.Row("Guia de controles", submenu = true, icon = R.drawable.ic_m_gamepad) { showGuide(firstRun = false) })
+        add(MenuSheet.Row(getString(R.string.guide), submenu = true, icon = R.drawable.ic_m_gamepad) { showGuide(firstRun = false) })
 
-        add(MenuSheet.Row("Sistema", header = true))
+        add(MenuSheet.Row(getString(R.string.section_system), header = true))
         add(MenuSheet.Row(getString(R.string.choose_home), icon = R.drawable.ic_m_home) {
             if (!startSafely(Intent(Settings.ACTION_HOME_SETTINGS))) startSafely(Intent(Settings.ACTION_SETTINGS))
         })
         add(MenuSheet.Row(getString(R.string.android_settings), icon = R.drawable.ic_settings) { startSafely(Intent(Settings.ACTION_SETTINGS)) })
-        add(MenuSheet.Row("Diagnóstico", value = if (Diag.hasCrash) "erro salvo" else null,
+        add(MenuSheet.Row(getString(R.string.advanced), value = if (Diag.hasCrash) "Erro salvo — ver" else getString(R.string.advanced_value),
             submenu = true, icon = R.drawable.ic_m_pulse) { diagnosticsMenu() })
-        add(MenuSheet.Row("Restaurar padrão", danger = true, submenu = true, icon = R.drawable.ic_m_reset) { resetDialog() })
+        add(MenuSheet.Row(getString(R.string.reset), danger = true, submenu = true, icon = R.drawable.ic_m_reset) { resetDialog() })
     }
     sheet.show(getString(R.string.app_name), rows, focus = focus, subtitle = "Versão ${versionName()}", grid = true,
         reopen = { launcherMenu(it) })
@@ -127,13 +127,13 @@ internal fun MainActivity.versionName(): String =
 internal fun MainActivity.onOff(b: Boolean) = if (b) "Ligado" else "Desligado"
 
 /** Grupos de Personalizar: cada um abre uma tela com as suas opções. */
-internal enum class CustomSection(val title: String, val icon: Int) {
-    THEME("Tema e cores", R.drawable.ic_m_palette),
-    BACKGROUND("Fundo", R.drawable.ic_m_waves),
-    ICONS("Ícones", R.drawable.ic_m_shape),
-    GRID("Grade", R.drawable.ic_m_grid),
-    TABS("Abas e ordem", R.drawable.ic_m_tabs),
-    CONTROLS("Controles e tela", R.drawable.ic_m_gamepad),
+internal enum class CustomSection(val title: Int, val icon: Int) {
+    THEME(R.string.group_theme, R.drawable.ic_m_palette),
+    BACKGROUND(R.string.group_background, R.drawable.ic_m_waves),
+    ICONS(R.string.group_icons, R.drawable.ic_m_shape),
+    GRID(R.string.group_grid, R.drawable.ic_m_grid),
+    TABS(R.string.group_tabs, R.drawable.ic_m_tabs),
+    CONTROLS(R.string.group_controls, R.drawable.ic_m_gamepad),
 }
 
 /** Personalizar: tela inicial com os grupos e um resumo do que está escolhido em cada um. */
@@ -169,7 +169,7 @@ internal fun MainActivity.customizeMenu(focus: Int = 0) {
         CustomSection.CONTROLS -> "Confirmar com ${confirmLabel()}"
     }
     val rows = CustomSection.entries.map { sec ->
-        MenuSheet.Row(sec.title, value = summary(sec), submenu = true, icon = sec.icon) { customizeSection(sec) }
+        MenuSheet.Row(getString(sec.title), value = summary(sec), submenu = true, icon = sec.icon) { customizeSection(sec) }
     }
     sheet.show(getString(R.string.customize), rows, focus = focus, grid = true, reopen = { customizeMenu(it) })
 }
@@ -211,16 +211,16 @@ internal fun MainActivity.customizeSection(sec: CustomSection, focus: Int = 0) {
             rows += MenuSheet.Row(getString(R.string.choose_wallpaper), icon = R.drawable.ic_m_image) { pickWallpaper() }
             if (prefs.wallpaperUri != null) {
                 rows += MenuSheet.Row(getString(R.string.remove_wallpaper), icon = R.drawable.ic_m_delete) { removeWallpaper() }
-                choiceRow("Escurecer papel de parede", R.drawable.ic_m_dim, Prefs.Dim.entries, prefs.dim, { it.label }) { prefs.dim = it }
+                choiceRow("Escurecer o papel de parede", R.drawable.ic_m_dim, Prefs.Dim.entries, prefs.dim, { it.label }) { prefs.dim = it }
             }
         }
         CustomSection.ICONS -> {
-            choiceRow("Formato", R.drawable.ic_m_shape, Prefs.IconShape.entries, prefs.iconShape, { it.label }) {
+            choiceRow("Formato dos ícones", R.drawable.ic_m_shape, Prefs.IconShape.entries, prefs.iconShape, { it.label }) {
                 prefs.iconShape = it; loadApps()
             }
-            choiceRow("Tamanho", R.drawable.ic_m_grid, Prefs.IconSize.entries, prefs.iconSize, { it.label }) { prefs.iconSize = it }
-            toggleRow("Sombra", R.drawable.ic_m_shadow, { prefs.iconShadow }) { prefs.iconShadow = it; loadApps() }
-            toggleRow("Nomes dos apps", R.drawable.ic_m_label, { prefs.showLabels }) { prefs.showLabels = it }
+            choiceRow("Tamanho dos ícones", R.drawable.ic_m_grid, Prefs.IconSize.entries, prefs.iconSize, { it.label }) { prefs.iconSize = it }
+            toggleRow("Sombra nos ícones", R.drawable.ic_m_shadow, { prefs.iconShadow }) { prefs.iconShadow = it; loadApps() }
+            toggleRow("Mostrar nomes", R.drawable.ic_m_label, { prefs.showLabels }) { prefs.showLabels = it }
             choiceRow("Tamanho dos nomes", R.drawable.ic_m_textsize, Prefs.TextSize.entries, prefs.textSize, { it.label }) { prefs.textSize = it }
         }
         CustomSection.GRID -> {
@@ -230,7 +230,7 @@ internal fun MainActivity.customizeSection(sec: CustomSection, focus: Int = 0) {
         }
         CustomSection.TABS -> {
             val shown = Category.entries.count { it.name !in prefs.hiddenTabs && (tabCounts[it.name] ?: 0) > 0 }
-            rows += MenuSheet.Row("Abas (categorias)", value = "$shown visíveis", submenu = true, icon = R.drawable.ic_m_tabs) { tabsDialog(0) }
+            rows += MenuSheet.Row(getString(R.string.tabs_visible), value = "$shown visíveis", submenu = true, icon = R.drawable.ic_m_tabs) { tabsDialog(0) }
             choiceRow("Ordenar apps", R.drawable.ic_m_sort, Prefs.Sort.entries, prefs.sort, { it.label }) { prefs.sort = it; refreshGrid(null) }
             toggleRow("Fileira Continuar", R.drawable.ic_m_recent, { prefs.showContinue }) { prefs.showContinue = it; buildContinue() }
         }
@@ -243,7 +243,7 @@ internal fun MainActivity.customizeSection(sec: CustomSection, focus: Int = 0) {
             toggleRow("Animações", R.drawable.ic_m_anim, { prefs.animations }) { prefs.animations = it }
         }
     }
-    sheet.show(sec.title, rows, focus = focus, grid = true, reopen = { customizeSection(sec, it) })
+    sheet.show(getString(sec.title), rows, focus = focus, grid = true, reopen = { customizeSection(sec, it) })
 }
 
 /** Temas prontos, com prévia do fundo e da cor de destaque. */
@@ -267,9 +267,9 @@ internal fun MainActivity.themesDialog(index: Int) {
 /** Restaurar: só a aparência, ou tudo como recém-instalado (com confirmação). */
 internal fun MainActivity.resetDialog() {
     sheet.show(
-        "Restaurar padrão",
+        getString(R.string.reset),
         listOf(
-            MenuSheet.Row("Restaurar a aparência", icon = R.drawable.ic_m_palette) {
+            MenuSheet.Row("Restaurar só a aparência", icon = R.drawable.ic_m_palette) {
                 resetAppearanceNow(); toast("Aparência restaurada"); sheet.back()
             },
             MenuSheet.Row("Restaurar tudo", danger = true, submenu = true, icon = R.drawable.ic_m_delete) {
@@ -277,14 +277,14 @@ internal fun MainActivity.resetDialog() {
                     "Apagar tudo?",
                     listOf(
                         MenuSheet.Row("Apagar tudo", danger = true, icon = R.drawable.ic_m_delete) { resetEverythingNow() },
-                        MenuSheet.Row("Cancelar") { sheet.back() },
+                        MenuSheet.Row(getString(R.string.cancel)) { sheet.back() },
                     ),
                     focus = 1,
                     subtitle = "Volta o PocketHome ao estado de recém-instalado: apaga fixados, ocultos, nomes, " +
                         "categorias escolhidas, histórico de uso, papel de parede e todas as configurações. Não dá para desfazer.",
                 )
             },
-            MenuSheet.Row("Cancelar") { sheet.back() },
+            MenuSheet.Row(getString(R.string.cancel)) { sheet.back() },
         ),
         subtitle = "Aparência: cores, fundo, papel de parede, ícones, grade, abas e controles. " +
             "Seus apps fixados, ocultos, nomes e categorias continuam.",
@@ -354,10 +354,10 @@ internal fun MainActivity.showGuide(firstRun: Boolean) {
     )
     val done = { prefs.guideSeen = true }
     sheet.show(
-        if (firstRun) "Bem-vindo ao PocketHome" else "Guia de controles",
+        if (firstRun) "Bem-vindo ao PocketHome" else getString(R.string.guide),
         tips.map { (icon, title, sub) -> MenuSheet.Row(title, value = sub, icon = icon, closeOnClick = false) },
-        subtitle = "Um resumo rápido. Este guia fica em Menu → Guia de controles.",
-        footer = MenuSheet.Row(if (firstRun) "Começar" else "Fechar") { done() },
+        subtitle = "Um resumo rápido. Este guia fica em Menu → ${getString(R.string.guide)}.",
+        footer = MenuSheet.Row(if (firstRun) "Começar" else getString(R.string.close)) { done() },
         onCancel = done,
         grid = true,
     )

@@ -47,6 +47,11 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         var toggle: Boolean? = null,
         /** Prévia de cor no lugar do ícone: 1 cor = bolinha; 2 = degradê; 3 = degradê + ponto de destaque. */
         val swatch: IntArray? = null,
+        /**
+         * A ação abre o próximo menu depois (ex.: relatório calculado em segundo plano): a janela
+         * continua aberta e o menu seguinte ainda volta para este com B.
+         */
+        val async: Boolean = false,
         val action: (Handle) -> Unit = {},
     )
 
@@ -73,6 +78,8 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
     private class Entry(val reopen: (Int) -> Unit, val focus: Int)
     private val backStack = ArrayDeque<Entry>()
     private var navFrom: Entry? = null
+    /** Origem de uma ação [Row.async] ainda em andamento: vira o "voltar" do menu que ela abrir. */
+    private var pendingNav: Entry? = null
     private var backing = false
     private var shownThisAction = false
     private var reopenCurrent: ((Int) -> Unit)? = null
@@ -96,8 +103,10 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         // outro troca o conteúdo da mesma janela (fechar e abrir outra fazia a tela piscar escuro).
         row.action(handle)
         navFrom = null
-        // A opção não abriu outro menu (ex.: abriu um app): fecha e esquece o histórico.
-        if (row.closeOnClick && !shownThisAction) { closeDialog(); backStack.clear() }
+        // A opção não abriu outro menu: se vai abrir depois, espera com a janela aberta;
+        // senão (ex.: abriu um app), fecha e esquece o histórico.
+        if (row.async && !shownThisAction) pendingNav = reopenCurrent?.let { Entry(it, idx.coerceAtLeast(0)) }
+        else if (row.closeOnClick && !shownThisAction) { closeDialog(); backStack.clear() }
     }
 
     private fun reshow(s: Shown, focus: Int) {
@@ -116,9 +125,10 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         val focused = shownViews.indexOfFirst { it.hasFocus() }.coerceAtLeast(0)
         (s.extra?.parent as? ViewGroup)?.removeView(s.extra)
         val keep = navFrom
-        navFrom = null
+        val keepPending = pendingNav
+        navFrom = null; pendingNav = null
         show(s.title, s.rows, focused, s.subtitle, s.footer, s.extra, s.onCancel, s.grid, animate = false, reopen = s.reopen)
-        navFrom = keep
+        navFrom = keep; pendingNav = keepPending
     }
 
     private var current: Dialog? = null
@@ -147,6 +157,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         current?.dismiss()
         current = null
         shown = null
+        pendingNav = null
     }
 
     fun show(
@@ -209,8 +220,9 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         val reuse = current?.takeIf { it.isShowing && !activity.isFinishing && !activity.isDestroyed }
         if (reuse == null) closeDialog()
         pressedHere.clear()
-        if (!backing) navFrom?.let { backStack.addLast(it) }
+        if (!backing) (navFrom ?: pendingNav)?.let { backStack.addLast(it) }
         navFrom = null
+        pendingNav = null
         shownThisAction = true
         val now = Shown(title, rows, subtitle, footer, extra, onCancel, grid, reopen)
         shown = now
@@ -316,7 +328,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         val save = { onSave(field.text.toString().trim()) }
         val dialog = show(
             title,
-            listOf(Row("Salvar") { save() }, Row("Cancelar")),
+            listOf(Row(activity.getString(R.string.save)) { save() }, Row(activity.getString(R.string.cancel)) { back() }),
             extra = box,
         )
         field.setOnEditorActionListener { _, _, _ -> dismiss(); save(); true }

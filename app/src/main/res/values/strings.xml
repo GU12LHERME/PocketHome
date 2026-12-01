@@ -10,7 +10,7 @@
     <string name="hide">Ocultar</string>
     <string name="app_info">Informações do app</string>
     <string name="uninstall">Desinstalar</string>
-    <string name="settings">Configurações do launcher</string>
+    <string name="settings">Menu do PocketHome</string>
     <string name="customize">Personalizar</string>
     <string name="hidden_apps">Apps ocultos</string>
     <string name="choose_wallpaper">Escolher papel de parede</string>
@@ -27,6 +27,22 @@
     <string name="cancel">Cancelar</string>
     <string name="done">Concluir</string>
     <string name="hidden_title">Marque os apps que devem ficar ocultos</string>
-    <string name="reset">Restaurar aparência padrão</string>
+    <string name="reset">Restaurar padrão</string>
+    <string name="back">Voltar</string>
+    <string name="close">Fechar</string>
+    <string name="guide">Guia de controles</string>
+    <string name="advanced">Avançado</string>
+    <string name="advanced_subtitle">Diagnóstico: medições, relatórios e ferramentas para achar bugs e lentidão</string>
+    <string name="advanced_value">Diagnóstico e relatórios</string>
+    <string name="section_launcher">Launcher</string>
+    <string name="section_system">Sistema</string>
+    <string name="tabs_visible">Abas visíveis</string>
+    <string name="group_theme">Tema e cores</string>
+    <string name="group_background">Ondas e papel de parede</string>
+    <string name="group_icons">Ícones</string>
+    <string name="group_grid">Grade</string>
+    <string name="group_tabs">Abas e ordem</string>
+    <string name="group_controls">Controles e tela</string>
+    <string name="crashed_before">O launcher fechou inesperadamente antes. Veja em Menu → Avançado</string>
     <string name="hide_toast">%1$s ocultado. Reexiba em START → Apps ocultos</string>
 </resources>

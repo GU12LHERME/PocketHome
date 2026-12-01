@@ -5,7 +5,7 @@ import android.net.Uri
 import android.provider.Settings
 import android.view.View
 
-/* Menu Diagnóstico e seus relatórios (separado do MainActivity para organizar). */
+/* Menu Avançado (diagnóstico) e seus relatórios (separado do MainActivity para organizar). */
 internal fun MainActivity.diagnosticsMenu(focus: Int = 1) {
     val rows = mutableListOf<MenuSheet.Row>()
     fun section(t: String) { rows += MenuSheet.Row(t, header = true) }
@@ -16,8 +16,8 @@ internal fun MainActivity.diagnosticsMenu(focus: Int = 1) {
     }
     fun textRow(text: String, icon: Int, title: String, build: () -> String) {
         val index = rows.size
-        rows += MenuSheet.Row(text, submenu = true, icon = icon) {
-            onWorker(build) { content -> showText(title, content, index) }
+        rows += MenuSheet.Row(text, submenu = true, icon = icon, async = true) {
+            onWorker(build) { content -> showText(title, content) }
         }
     }
 
@@ -29,10 +29,7 @@ internal fun MainActivity.diagnosticsMenu(focus: Int = 1) {
     rows += MenuSheet.Row("Zerar medições", icon = R.drawable.ic_m_reset, closeOnClick = false) { h ->
         Diag.resetStats(); h.setValue("zerado")
     }
-    run {
-        val index = rows.size
-        rows += MenuSheet.Row("Teste de carregamento", submenu = true, icon = R.drawable.ic_m_refresh) { loadBenchmark(index) }
-    }
+    rows += MenuSheet.Row("Teste de carregamento", submenu = true, icon = R.drawable.ic_m_refresh, async = true) { loadBenchmark() }
     textRow("Duração dos quadros", R.drawable.ic_m_columns, "Duração dos quadros") {
         "Quadros desde a última vez que as medições foram zeradas.\n" +
             "Com tela de ${"%.0f".format(Diag.refreshRate(this))} Hz, cada quadro tem ${"%.1f".format(1000 / Diag.refreshRate(this))} ms.\n\n" +
@@ -52,7 +49,7 @@ internal fun MainActivity.diagnosticsMenu(focus: Int = 1) {
     }
 
     section("Relatórios")
-    rows += MenuSheet.Row("Relatório completo", submenu = true, icon = R.drawable.ic_m_info) { showReport() }
+    rows += MenuSheet.Row("Relatório completo", submenu = true, icon = R.drawable.ic_m_info, async = true) { showReport() }
     textRow("Ambiente do aparelho", R.drawable.ic_m_android, "Ambiente do aparelho") { DiagReports.environment(this) }
     textRow("Categorias (por que cada app caiu onde)", R.drawable.ic_m_category, "Categorias") {
         DiagReports.categories(this, allApps, prefs)
@@ -68,14 +65,13 @@ internal fun MainActivity.diagnosticsMenu(focus: Int = 1) {
         Diag.previousLog(this) ?: "(nenhum registro anterior)"
     }
     if (Diag.hasCrash) {
-        val index = rows.size
-        rows += MenuSheet.Row("Último travamento", value = "ver", danger = true, submenu = true, icon = R.drawable.ic_m_delete) {
+        rows += MenuSheet.Row("Último travamento", value = "ver", danger = true, submenu = true, icon = R.drawable.ic_m_delete, async = true) {
             onWorker({ Diag.lastCrash(this) ?: "(nenhum)" }) { crash ->
                 sheet.text("Último travamento", crash, listOf(
                     MenuSheet.Row("Compartilhar") { share("Travamento PocketHome", crash) },
                     MenuSheet.Row("Salvar em arquivo") { saveToFile("pockethome-travamento", crash) },
-                    MenuSheet.Row("Apagar", danger = true) { Diag.clearCrash(this); diagnosticsMenu() },
-                    MenuSheet.Row("Voltar") { diagnosticsMenu(index) },
+                    MenuSheet.Row("Apagar", danger = true) { Diag.clearCrash(this); sheet.back() },
+                    MenuSheet.Row(getString(R.string.back)) { sheet.back() },
                 ))
             }
         }
@@ -86,17 +82,17 @@ internal fun MainActivity.diagnosticsMenu(focus: Int = 1) {
         AppRepository.clearAll(this); Diag.log("Diag", "cache de ícones limpo"); loadApps()
         toast("Cache limpo, recarregando ícones")
     }
-    sheet.show("Diagnóstico", rows, focus = focus, subtitle = "Ferramentas para achar bugs e lentidão", grid = true,
+    sheet.show(getString(R.string.advanced), rows, focus = focus, subtitle = getString(R.string.advanced_subtitle), grid = true,
         reopen = { diagnosticsMenu(it) })
 }
 
 /** Texto de um relatório com Compartilhar / Copiar / Salvar / Voltar. */
-internal fun MainActivity.showText(title: String, content: String, backIndex: Int) {
+internal fun MainActivity.showText(title: String, content: String) {
     sheet.text(title, content, listOf(
         MenuSheet.Row("Compartilhar") { share("$title — PocketHome", content) },
-        MenuSheet.Row("Copiar") { copy(title, content) },
+        MenuSheet.Row("Copiar", closeOnClick = false) { copy(title, content) },
         MenuSheet.Row("Salvar em arquivo") { saveToFile("pockethome-" + title.lowercase().replace(Regex("[^a-z0-9]+"), "-"), content) },
-        MenuSheet.Row("Voltar") { diagnosticsMenu(backIndex) },
+        MenuSheet.Row(getString(R.string.back)) { sheet.back() },
     ))
 }
 
@@ -123,7 +119,7 @@ internal fun MainActivity.saveToFile(baseName: String, text: String) {
 }
 
 /** Mede: lista de apps, leitura dos ícones do disco, e desenho do zero. */
-internal fun MainActivity.loadBenchmark(backIndex: Int = 1) {
+internal fun MainActivity.loadBenchmark() {
     toast("Medindo… pode levar alguns segundos")
     val px = iconPx()
     worker.execute {
@@ -149,8 +145,8 @@ internal fun MainActivity.loadBenchmark(backIndex: Int = 1) {
             refreshGrid()
             sheet.text("Teste de carregamento", text, listOf(
                 MenuSheet.Row("Compartilhar") { share("Teste PocketHome", text) },
-                MenuSheet.Row("Copiar") { copy("Teste PocketHome", text) },
-                MenuSheet.Row("Voltar") { diagnosticsMenu(backIndex) },
+                MenuSheet.Row("Copiar", closeOnClick = false) { copy("Teste PocketHome", text) },
+                MenuSheet.Row(getString(R.string.back)) { sheet.back() },
             ))
         }
     }
@@ -172,9 +168,9 @@ internal fun MainActivity.showReport() {
 internal fun MainActivity.showReportText(report: String) {
     sheet.text("Relatório", report, listOf(
         MenuSheet.Row("Compartilhar") { share("Relatório PocketHome", report) },
-        MenuSheet.Row("Copiar") { copy("Relatório PocketHome", report) },
+        MenuSheet.Row("Copiar", closeOnClick = false) { copy("Relatório PocketHome", report) },
         MenuSheet.Row("Salvar em arquivo") { saveToFile("pockethome-relatorio", report) },
-        MenuSheet.Row("Voltar") { diagnosticsMenu(10) },
+        MenuSheet.Row(getString(R.string.back)) { sheet.back() },
     ), subtitle = "Compartilhe ou cole na conversa para análise")
 }
 
