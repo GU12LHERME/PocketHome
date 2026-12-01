@@ -42,6 +42,9 @@ object Diag {
     @Volatile var lastLoadApps = 0
     @Volatile var gridInfo = "-"
     @Volatile var layoutPasses = 0
+    @Volatile var skippedPasses = 0
+    /** Algum menu aberto (para separar quadros do launcher dos quadros com menu por cima). */
+    @Volatile var menuOpen = false
 
     /** Momento em que o processo começou (para medir a abertura). */
     @Volatile var appStart = 0L
@@ -162,6 +165,8 @@ object Diag {
         val refresh = refreshRate(activity)
         val budgetNs = (1_000_000_000f / refresh * 1.5f).toLong()
         val l = Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
+            // Primeiro quadro da janela sempre é lento (criação); não conta.
+            if (metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 1L) return@OnFrameMetricsAvailableListener
             val total = metrics.getMetric(FrameMetrics.TOTAL_DURATION)
             frames++; totalFrames++
             val ms = total / 1_000_000f
@@ -176,7 +181,12 @@ object Diag {
                     lastSlowLog = now
                     val top = parts.indices.sortedByDescending { parts[it] }.take(3)
                         .joinToString(", ") { "${PHASES[it].first} ${"%.1f".format(parts[it] / 1e6)}" }
-                    log("Quadro", "lento ${"%.1f".format(ms)} ms ($top)")
+                    val outside = (total - parts.sum()) / 1e6
+                    val gpu = if (Build.VERSION.SDK_INT >= 31) metrics.getMetric(FrameMetrics.GPU_DURATION) / 1e6 else -1.0
+                    log("Quadro", "lento ${"%.1f".format(ms)} ms ($top" +
+                        (if (outside > 5) ", fora das fases ${"%.1f".format(outside)}" else "") +
+                        (if (gpu >= 0) ", GPU real ${"%.1f".format(gpu)}" else "") +
+                        (if (menuOpen) ", menu aberto" else "") + ")")
                 }
             }
         }
@@ -241,7 +251,7 @@ object Diag {
             appendLine("Memória: ${memoryLine()}")
             appendLine("Cache de ícones: ${cacheLine()}")
             appendLine("Última carga: $lastLoadApps apps em $lastLoadMs ms")
-            appendLine("Grade: $gridInfo (passadas de layout: $layoutPasses)")
+            appendLine("Grade: $gridInfo (montagens: $layoutPasses, medições provisórias ignoradas: $skippedPasses)")
             appendLine("Quadros medidos: $totalFrames, travados: $totalJank" +
                 (if (totalFrames > 0) " (${totalJank * 100 / totalFrames}%)" else ""))
             appendLine("Onde os travados gastaram tempo: ${jankBreakdown()}")

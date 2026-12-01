@@ -1,16 +1,22 @@
 package com.pockethome
 
 import android.content.Context
+import android.os.Build
 import android.util.AttributeSet
 import android.view.View
+import android.view.WindowInsets
+import android.view.WindowManager
 import android.widget.GridView
+import kotlin.math.abs
 
 /**
  * GridView que decide colunas e tamanho dos ícones DENTRO da medição, já com a largura nova.
  *
- * Correção do bug de ícones cortados ao girar a tela: antes o cálculo rodava depois do layout
- * (com a largura antiga ou num segundo layout que às vezes não acontecia), e a grade ficava
- * com colunas do modo deitado e ícones grandes demais para a tela em pé.
+ * Ao girar a tela o Android mede duas vezes: primeiro sem descontar as barras do sistema
+ * (largura "provisória") e depois com elas. Montar a grade nas duas custava dois relayouts
+ * completos (o segundo aparecia no diagnóstico como quadro de 50–75 ms em "layout").
+ * Agora a largura esperada é calculada pelas métricas da janela; a medição provisória é
+ * ignorada e a grade só é montada uma vez, com a largura certa.
  */
 class AutoGridView @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null, defStyle: Int = android.R.attr.gridViewStyle,
@@ -19,19 +25,82 @@ class AutoGridView @JvmOverloads constructor(
     /** Recebe (largura útil, é retrato?) e aplica colunas/ícones antes de a grade se medir. */
     var onSpec: ((width: Int, portrait: Boolean) -> Unit)? = null
 
+    /** Quantas medições provisórias foram ignoradas (para o diagnóstico). */
+    var skippedPasses = 0
+        private set
+
     private var lastWidth = -1
     private var lastPortrait: Boolean? = null
+    private var pending: Runnable? = null
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val width = View.MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
-        val height = View.MeasureSpec.getSize(heightMeasureSpec)
-        val portrait = height > View.MeasureSpec.getSize(widthMeasureSpec)
+        val full = View.MeasureSpec.getSize(widthMeasureSpec)
+        val width = full - paddingLeft - paddingRight
+        val portrait = View.MeasureSpec.getSize(heightMeasureSpec) > full
         if (width > 0 && (width != lastWidth || portrait != lastPortrait)) {
-            lastWidth = width
-            lastPortrait = portrait
-            onSpec?.invoke(width, portrait)
+            val expected = expectedWidths()
+            if (expected != null && expected.none { abs(it - full) <= 4 }) {
+                // Medição provisória: espera a definitiva. Se ela não vier (janela dividida,
+                // modo livre...), aplica esta mesmo depois de um instante.
+                skippedPasses++
+                schedule(width, portrait)
+            } else {
+                apply(width, portrait)
+            }
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    private fun apply(width: Int, portrait: Boolean) {
+        pending?.let { removeCallbacks(it) }
+        pending = null
+        lastWidth = width
+        lastPortrait = portrait
+        onSpec?.invoke(width, portrait)
+    }
+
+    private fun schedule(width: Int, portrait: Boolean) {
+        pending?.let { removeCallbacks(it) }
+        val r = Runnable {
+            pending = null
+            if (width != lastWidth || portrait != lastPortrait) { apply(width, portrait); requestLayout() }
+        }
+        pending = r
+        postDelayed(r, 150)
+    }
+
+    /**
+     * Larguras possíveis para esta grade: janela menos as barras visíveis (com e sem o recorte
+     * da câmera, que varia por aparelho) e o recuo dos pais.
+     */
+    private fun expectedWidths(): List<Int>? {
+        if (Build.VERSION.SDK_INT < 30) return null
+        val wm = context.getSystemService(WindowManager::class.java) ?: return null
+        val metrics = wm.currentWindowMetrics
+        val withCutout = metrics.windowInsets.getInsets(
+            WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+        )
+        val barsOnly = metrics.windowInsets.getInsets(WindowInsets.Type.systemBars())
+        var extra = 0
+        var p = parent as? View
+        while (p != null) {
+            extra += p.paddingLeft + p.paddingRight
+            p = p.parent as? View
+        }
+        // O recuo das barras já entra pelos pais (fitsSystemWindows); desconta só uma vez.
+        val parentsWithoutInsets = (extra - lastAppliedInsets()).coerceAtLeast(0)
+        val w = metrics.bounds.width() - parentsWithoutInsets
+        return listOf(w - withCutout.left - withCutout.right, w - barsOnly.left - barsOnly.right)
+    }
+
+    /** Recuo que o pai com fitsSystemWindows aplicou na última vez (está somado em [expectedWidths]). */
+    private fun lastAppliedInsets(): Int {
+        var p = parent as? View
+        while (p != null) {
+            if (p.fitsSystemWindows) return p.paddingLeft + p.paddingRight
+            p = p.parent as? View
+        }
+        return 0
     }
 
     /** Força recalcular (mudou tamanho do ícone, colunas escolhidas...). */

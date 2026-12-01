@@ -223,6 +223,8 @@ class AppAdapter(context: Context) : BaseAdapter() {
         var boundIconPx = -1
         var boundTextSp = -1f
         var boundShadow: Boolean? = null
+        var boundIcon: Bitmap? = null
+        var boundLabel: String? = null
     }
 
     override fun getView(pos: Int, convertView: View?, parent: ViewGroup): View {
@@ -248,9 +250,11 @@ class AppAdapter(context: Context) : BaseAdapter() {
             else h.label.setShadowLayer(0f, 0f, 0f, 0)
             h.boundShadow = shadow
         }
-        h.icon.setImageBitmap(app.icon)
+        // Ao girar, a grade reaproveita os mesmos quadros: só troca ícone/nome se mudou.
+        // (refazer o texto de cada nome era a parte cara do relayout.)
+        if (h.boundIcon !== app.icon) { h.icon.setImageBitmap(app.icon); h.boundIcon = app.icon }
         h.label.visibility = if (showLabels) View.VISIBLE else View.GONE
-        h.label.text = app.label
+        if (h.boundLabel != app.label) { h.label.text = app.label; h.boundLabel = app.label; view.contentDescription = app.label }
         h.pin.visibility = if (app.pinned) View.VISIBLE else View.GONE
         if (app.pinned) h.pin.background.mutate().setTint(accent)
 
@@ -260,7 +264,6 @@ class AppAdapter(context: Context) : BaseAdapter() {
             view.scaleX = scale
             view.scaleY = scale
         }
-        view.contentDescription = app.label
         return view
     }
 

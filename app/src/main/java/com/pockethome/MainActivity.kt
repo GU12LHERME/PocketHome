@@ -321,7 +321,10 @@ class MainActivity : Activity() {
         val t0 = android.os.SystemClock.elapsedRealtime()
         val vto = window.decorView.viewTreeObserver
         val listener = object : android.view.ViewTreeObserver.OnDrawListener {
+            var done = false
             override fun onDraw() {
+                if (done) return
+                done = true
                 val l = this
                 main.post { runCatching { window.decorView.viewTreeObserver.removeOnDrawListener(l) } }
                 Diag.log("Tela", "$what em ${android.os.SystemClock.elapsedRealtime() - t0} ms")
@@ -403,6 +406,7 @@ class MainActivity : Activity() {
         // Se o usuário pedir muitas colunas, o ícone encolhe para caber na célula.
         val px = minOf(iconPx, cell - dp(12f).toInt()).coerceAtLeast(dp(24f).toInt())
         Diag.layoutPasses++
+        Diag.skippedPasses = grid.skippedPasses
         Diag.gridInfo = "${if (portrait) "em pé" else "deitado"}, largura ${width}px, $cols colunas × ${cell}px, ícone ${px}px"
         Diag.log("Grade", Diag.gridInfo)
         if (grid.numColumns != cols) grid.numColumns = cols

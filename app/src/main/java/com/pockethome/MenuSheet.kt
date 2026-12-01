@@ -114,9 +114,11 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
             setDimAmount(0.65f)
         }
         dialog.setOnCancelListener { onCancel?.invoke() }
+        dialog.setOnDismissListener { if (current === dialog || current == null) Diag.menuOpen = false }
         dialog.setOnKeyListener { d, keyCode, event -> handleKey(d, keyCode, event) }
         dialog.show()
         current = dialog
+        Diag.menuOpen = true
 
         if (extra != null) extra.requestFocus() else rowViews.getOrNull(focus.coerceIn(0, (rowViews.size - 1).coerceAtLeast(0)))?.let { v ->
             v.requestFocus()
