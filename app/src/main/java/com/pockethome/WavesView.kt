@@ -89,6 +89,10 @@ class WavesView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
     /** Velocidade (1 = normal). */
     var speed = 1f
 
+    /** Intensidade (opacidade das faixas e linhas; 1 = normal). Parada, redesenha uma vez. */
+    var intensity = 1f
+        set(v) { if (field != v) { field = v; invalidate() } }
+
     /** Quadros por segundo da animação: 30 (padrão, econômico) ou 60 (mais suave). */
     var fps = 30
         set(v) { field = v.coerceIn(15, 120) }
@@ -172,9 +176,9 @@ class WavesView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
                 area.lineTo(x, y(w, x, width, t, th))
             }
             area.close()
-            fill.alpha = w.fillAlpha
+            fill.alpha = (w.fillAlpha * intensity).toInt().coerceIn(0, 255)
             canvas.drawPath(area, fill)
-            stroke.color = Color.argb(w.lineAlpha, Color.red(drawColor), Color.green(drawColor), Color.blue(drawColor))
+            stroke.color = Color.argb((w.lineAlpha * intensity).toInt().coerceIn(0, 255), Color.red(drawColor), Color.green(drawColor), Color.blue(drawColor))
             canvas.drawPath(edge, stroke)
         }
         for (w in lines) {
@@ -183,7 +187,7 @@ class WavesView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
                 val yy = y(w, xs[i], width, t, 0f)
                 if (i == 0) edge.moveTo(xs[i], yy) else edge.lineTo(xs[i], yy)
             }
-            stroke.color = Color.argb(w.lineAlpha, Color.red(drawColor), Color.green(drawColor), Color.blue(drawColor))
+            stroke.color = Color.argb((w.lineAlpha * intensity).toInt().coerceIn(0, 255), Color.red(drawColor), Color.green(drawColor), Color.blue(drawColor))
             canvas.drawPath(edge, stroke)
         }
 

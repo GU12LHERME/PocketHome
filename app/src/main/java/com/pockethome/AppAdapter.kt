@@ -238,7 +238,9 @@ class AppAdapter(context: Context) : BaseAdapter() {
     /** Tamanho em que os bitmaps foram desenhados; com sombra a imagem é maior que o ícone. */
     var renderPx = 0
     var textSizeSp = 13f
-    var showLabels = true
+    var labelMode = Prefs.LabelMode.ALWAYS
+    /** O ícone selecionado aumenta um pouco. */
+    var selectZoom = true
     var shadow = false
     var accent = 0
     var animations = true
@@ -348,7 +350,7 @@ class AppAdapter(context: Context) : BaseAdapter() {
             h.boundIcon = null
             h.label.text = ""
             h.boundLabel = null
-            h.label.visibility = if (showLabels) View.VISIBLE else View.GONE
+            h.label.visibility = labelVisibility(false)
             h.pin.visibility = View.GONE
             return view
         }
@@ -371,7 +373,7 @@ class AppAdapter(context: Context) : BaseAdapter() {
         // Ao girar, a grade reaproveita os mesmos quadros: só troca ícone/nome se mudou.
         // (refazer o texto de cada nome era a parte cara do relayout.)
         if (h.boundIcon !== app.icon) { h.icon.setImageBitmap(app.icon); h.boundIcon = app.icon }
-        h.label.visibility = if (showLabels) View.VISIBLE else View.GONE
+        h.label.visibility = labelVisibility(pos == selected && highlightActive)
         if (h.boundLabel != app.label) {
             try {
                 h.label.text = labelText(app.label)
@@ -389,7 +391,7 @@ class AppAdapter(context: Context) : BaseAdapter() {
         val on = pos == selected && highlightActive
         h.label.setTextColor(if (on) 0xFFFFFFFF.toInt() else 0xD9FFFFFF.toInt())
         // Só o ícone cresce: antes a célula inteira crescia e o nome passava da borda do cartão.
-        val scale = if (animations && on) SELECTED_SCALE else 1f
+        val scale = if (selectZoom && on) SELECTED_SCALE else 1f
         if (view.scaleX != 1f) { view.animate().cancel(); view.scaleX = 1f; view.scaleY = 1f }
         if (h.iconBox.scaleX != scale) {
             h.iconBox.animate().cancel()
@@ -397,6 +399,16 @@ class AppAdapter(context: Context) : BaseAdapter() {
             h.iconBox.scaleY = scale
         }
         return view
+    }
+
+    /**
+     * Nunca: o nome sai e o ícone fica no centro. Só no selecionado: nos outros o nome fica
+     * invisível mas o espaço continua reservado (nada se mexe ao andar pela grade).
+     */
+    fun labelVisibility(selected: Boolean) = when (labelMode) {
+        Prefs.LabelMode.ALWAYS -> View.VISIBLE
+        Prefs.LabelMode.SELECTED -> if (selected) View.VISIBLE else View.INVISIBLE
+        Prefs.LabelMode.NEVER -> View.GONE
     }
 
     companion object {

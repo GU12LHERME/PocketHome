@@ -66,6 +66,8 @@ class MainActivity : Activity() {
     internal var dirty = true
     internal var orderDirty = false
     internal var loadedIconPx = 0
+    /** Cor e estilo de destaque já aplicados (para só refazer o seletor quando mudarem). */
+    internal var appliedStyleKey: String? = null
     internal var wallpaperLoading = false
     internal var wallpaperFailures = 0
 

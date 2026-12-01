@@ -56,9 +56,12 @@ internal fun MainActivity.highlight(pos: Int) {
 /** Liga/desliga o destaque (nome branco + ícone maior) de uma célula visível. */
 internal fun MainActivity.setHighlighted(pos: Int, on: Boolean) {
     val cell = grid.getChildAt(pos - grid.firstVisiblePosition) ?: return
-    cell.findViewById<TextView>(R.id.label)?.setTextColor(if (on) Color.WHITE else 0xD9FFFFFF.toInt())
+    cell.findViewById<TextView>(R.id.label)?.let {
+        it.setTextColor(if (on) Color.WHITE else 0xD9FFFFFF.toInt())
+        it.visibility = adapter.labelVisibility(on)
+    }
     val box = cell.findViewById<View>(R.id.icon)?.parent as? View ?: return
-    val scale = if (on && prefs.animations) AppAdapter.SELECTED_SCALE else 1f
+    val scale = if (on && prefs.selectZoom) AppAdapter.SELECTED_SCALE else 1f
     if (prefs.animations) box.animate().scaleX(scale).scaleY(scale).setDuration(120).start()
     else { box.scaleX = scale; box.scaleY = scale }
 }

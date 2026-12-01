@@ -68,6 +68,18 @@ class LayoutMathTest {
         }
     }
 
+    @Test fun allNineSizesFitAndGrow() {
+        assertEquals(9, Prefs.IconSize.entries.size)
+        for (portrait in listOf(true, false)) {
+            val px = Prefs.IconSize.entries.map { grid(portrait = portrait, size = it).iconPx }
+            assertEquals("em pé=$portrait: tamanhos crescem", px.sorted(), px)
+            assertEquals("em pé=$portrait: todos diferentes", px.size, px.toSet().size)
+        }
+        // 14 colunas deitado com o menor ícone ainda cabe.
+        val g = grid(portrait = false, size = Prefs.IconSize.TINY, cols = 14)
+        assertTrue(LayoutMath.slotPx(g.iconPx) <= g.cell)
+    }
+
     @Test fun iconNeverTooSmall() {
         val g = grid(portrait = false, size = Prefs.IconSize.SMALL, cols = 12)
         assertTrue(g.iconPx >= (28 * d).toInt())

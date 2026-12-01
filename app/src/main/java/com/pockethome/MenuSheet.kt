@@ -237,6 +237,12 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
 
         // Já há um menu aberto: troca só o conteúdo da mesma janela (sem piscar).
         val reuse = current?.takeIf { it.isShowing && !activity.isFinishing && !activity.isDestroyed }
+        // Atualização no lugar (uma opção mostrou/escondeu outras): o cartão mantém a posição do
+        // topo em vez de se recentralizar (antes ele "pulava" para cima e para baixo).
+        val prevCard = (reuse as? SheetDialog)?.card
+        val prevHost = prevCard?.parent as? View
+        val anchorTop = if (replace && prevCard != null && prevHost != null && prevCard.isLaidOut &&
+            prevCard.top + height <= prevHost.height) prevCard.top else -1
         if (reuse == null) closeDialog()
         pressedHere.clear()
         if (!backing && !replace) (navFrom ?: pendingNav)?.let { backStack.addLast(it) }
@@ -263,7 +269,9 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         val host = FrameLayout(activity).apply {
             focusable = View.NOT_FOCUSABLE
             setOnClickListener { dialog.cancel() } // tocar fora do cartão: volta / fecha
-            addView(card, FrameLayout.LayoutParams(width, height, Gravity.CENTER))
+            addView(card, FrameLayout.LayoutParams(width, height, Gravity.CENTER).apply {
+                if (anchorTop >= 0) { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; topMargin = anchorTop }
+            })
         }
         dialog.card = card
         dialog.setContentView(host)

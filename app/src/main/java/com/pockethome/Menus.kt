@@ -158,8 +158,12 @@ internal fun MainActivity.customizeMenu(focus: Int = 0) {
                 else -> wavesPart
             }
         }
-        CustomSection.ICONS -> "${prefs.iconSize.label}s, ${prefs.iconShape.label.lowercase()}" +
-            if (prefs.showLabels) "" else " · sem nomes"
+        CustomSection.ICONS -> "${prefs.iconSize.label} · ${prefs.iconShape.label.lowercase()}" +
+            when (prefs.labelMode) {
+                Prefs.LabelMode.ALWAYS -> ""
+                Prefs.LabelMode.SELECTED -> " · nome só no selecionado"
+                Prefs.LabelMode.NEVER -> " · sem nomes"
+            }
         CustomSection.GRID -> {
             val p = prefs.columnsPortrait; val l = prefs.columnsLandscape
             if (p == 0 && l == 0) "Colunas automáticas"
@@ -223,6 +227,8 @@ internal fun MainActivity.customizeSection(sec: CustomSection, focus: Int = 0, r
                 controlsOthers = true) { prefs.waves = it }
             if (prefs.waves) {
                 choiceRow("Cor das ondas", R.drawable.ic_m_palette, Prefs.WaveColor.entries, prefs.waveColor, { it.label }) { prefs.waveColor = it }
+                choiceRow("Velocidade das ondas", R.drawable.ic_m_anim, Prefs.WaveSpeed.entries, prefs.waveSpeed, { it.label }) { prefs.waveSpeed = it }
+                choiceRow("Intensidade das ondas", R.drawable.ic_m_glow, Prefs.WaveStrength.entries, prefs.waveStrength, { it.label }) { prefs.waveStrength = it }
                 toggleRow("60 fps (mais suaves)", R.drawable.ic_m_anim, { prefs.waves60 },
                     value = "Gasta um pouco mais de bateria") { prefs.waves60 = it }
             }
@@ -241,14 +247,22 @@ internal fun MainActivity.customizeSection(sec: CustomSection, focus: Int = 0, r
                 prefs.iconShape = it; loadApps()
             }
             toggleRow("Sombra nos ícones", R.drawable.ic_m_shadow, { prefs.iconShadow }) { prefs.iconShadow = it; loadApps() }
-            toggleRow("Mostrar nomes", R.drawable.ic_m_label, { prefs.showLabels }, controlsOthers = true) { prefs.showLabels = it }
+            choiceRow("Destaque do selecionado", R.drawable.ic_m_select, Prefs.SelectStyle.entries, prefs.selectStyle, { it.label }) {
+                prefs.selectStyle = it
+            }
+            if (prefs.selectStyle != Prefs.SelectStyle.ZOOM) {
+                toggleRow("Aumentar o selecionado", R.drawable.ic_m_zoom, { prefs.selectZoom }) { prefs.selectZoom = it }
+            }
+            choiceRow("Nomes dos apps", R.drawable.ic_m_label, Prefs.LabelMode.entries, prefs.labelMode, { it.label }) {
+                prefs.labelMode = it
+            }
             if (prefs.showLabels) {
                 choiceRow("Tamanho dos nomes", R.drawable.ic_m_textsize, Prefs.TextSize.entries, prefs.textSize, { it.label }) { prefs.textSize = it }
             }
         }
         CustomSection.GRID -> {
-            choiceRow("Colunas em pé", R.drawable.ic_m_columns, listOf(0, 3, 4, 5, 6, 7), prefs.columnsPortrait, colsLabel) { prefs.columnsPortrait = it }
-            choiceRow("Colunas deitado", R.drawable.ic_m_columns, listOf(0, 5, 6, 7, 8, 9, 10, 11, 12), prefs.columnsLandscape, colsLabel) { prefs.columnsLandscape = it }
+            choiceRow("Colunas em pé", R.drawable.ic_m_columns, listOf(0, 2, 3, 4, 5, 6, 7, 8), prefs.columnsPortrait, colsLabel) { prefs.columnsPortrait = it }
+            choiceRow("Colunas deitado", R.drawable.ic_m_columns, listOf(0, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14), prefs.columnsLandscape, colsLabel) { prefs.columnsLandscape = it }
             choiceRow("Espaço entre linhas", R.drawable.ic_m_spacing, Prefs.Spacing.entries, prefs.spacing, { it.label }) { prefs.spacing = it }
         }
         CustomSection.TABS -> {
@@ -278,7 +292,7 @@ internal fun MainActivity.customizeSection(sec: CustomSection, focus: Int = 0, r
 private fun sectionSubtitle(sec: CustomSection) = when (sec) {
     CustomSection.THEME -> "Escolha um tema pronto ou monte o seu com as cores avulsas"
     CustomSection.BACKGROUND -> "O que aparece atrás dos ícones"
-    CustomSection.ICONS -> "Só Tamanho dos ícones muda o tamanho; o resto não mexe na posição dos ícones"
+    CustomSection.ICONS -> "Só o Tamanho dos ícones muda o tamanho; as outras opções não mexem na grade"
     CustomSection.GRID -> "Colunas definem quantos ícones cabem por fileira; o espaço só afasta as fileiras"
     CustomSection.TABS -> "Quais categorias aparecem e em que ordem os apps ficam"
     CustomSection.CONTROLS -> "Botões do controle e tela"

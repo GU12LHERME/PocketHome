@@ -44,15 +44,23 @@ internal fun MainActivity.applyAppearance() {
 
     dim.setBackgroundColor(Color.argb(prefs.dim.alpha, 0, 0, 0))
 
-    adapter.showLabels = prefs.showLabels
+    adapter.labelMode = prefs.labelMode
+    adapter.selectZoom = prefs.selectZoom
     adapter.textDensity = resources.displayMetrics.density * resources.configuration.fontScale
     adapter.textSizeSp = prefs.textSize.sp
     adapter.refreshTextParams()
     adapter.accent = accent
     adapter.animations = prefs.animations
     adapter.shadow = wallpaper.visibility == View.VISIBLE
-    grid.verticalSpacing = dp(prefs.spacing.dp.toFloat()).toInt()
-    grid.setSelector(selectorDrawable(accent))
+    val spacing = dp(prefs.spacing.dp.toFloat()).toInt()
+    if (grid.verticalSpacing != spacing) grid.verticalSpacing = spacing
+    // Seletor, abas e fileira Continuar só são refeitos se a cor ou o estilo de destaque mudou.
+    // Antes eram refeitos a cada opção alterada e a borda do app selecionado "piscava"
+    // (o seletor novo surgia esmaecendo do zero).
+    val styleKey = "$accent|${prefs.selectStyle}"
+    val styleChanged = styleKey != appliedStyleKey
+    appliedStyleKey = styleKey
+    if (styleChanged) grid.setSelector(selectorDrawable(accent))
     layoutGrid()
 
     // Dicas dos botões só em tela larga (ex.: RP6 deitado). Em pé não cabem e o uso é por toque.
@@ -60,8 +68,10 @@ internal fun MainActivity.applyAppearance() {
     hints.removeAllViews()
     buildHints(hints)
     hints.visibility = if (prefs.showHints && wide) View.VISIBLE else View.GONE
-    buildTabs()
-    buildContinue() // o cartão de seleção da fileira usa a cor de destaque
+    if (styleChanged) {
+        buildTabs()
+        buildContinue() // o cartão de seleção da fileira usa a cor de destaque
+    }
 
     adapter.notifyDataSetChanged()
     applyAmbient()
@@ -106,7 +116,7 @@ internal fun MainActivity.applyGridSpec(width: Int, portrait: Boolean) {
  * Seletor em "cartão": brilho externo suave + fundo translúcido na cor de destaque e borda fina.
  * Criado novo para cada uso (drawables com estado não podem ser compartilhados entre views).
  */
-internal fun MainActivity.selectorDrawable(accent: Int): StateListDrawable {
+internal fun MainActivity.selectorDrawable(accent: Int, style: Prefs.SelectStyle = prefs.selectStyle): StateListDrawable {
     fun tint(a: Int) = Color.argb(a, Color.red(accent), Color.green(accent), Color.blue(accent))
     fun card(fill: Int, glow: Int): android.graphics.drawable.LayerDrawable {
         val outer = GradientDrawable().apply { cornerRadius = dp(22f); setColor(tint(glow)) }
@@ -120,12 +130,23 @@ internal fun MainActivity.selectorDrawable(accent: Int): StateListDrawable {
             setLayerInset(1, i, i, i, i)
         }
     }
+    // Contorno: só a borda, sem fundo nem brilho.
+    fun outline(alpha: Int) = GradientDrawable().apply {
+        cornerRadius = dp(19f); setColor(Color.TRANSPARENT); setStroke(dp(2.5f).toInt(), tint(alpha))
+    }
+    val (pressed, focused) = when (style) {
+        Prefs.SelectStyle.CARD -> card(0x55, 0x30) to card(0x30, 0x1C)
+        Prefs.SelectStyle.OUTLINE -> outline(0xFF) to outline(0xE6)
+        // Só aumentar: sem cartão; ao tocar, um fundo bem leve confirma o toque.
+        Prefs.SelectStyle.ZOOM -> GradientDrawable().apply { cornerRadius = dp(19f); setColor(tint(0x26)) } to
+            ColorDrawable(Color.TRANSPARENT)
+    }
     return StateListDrawable().apply {
         setEnterFadeDuration(110)
         setExitFadeDuration(110)
-        addState(intArrayOf(android.R.attr.state_pressed), card(0x55, 0x30))
-        addState(intArrayOf(android.R.attr.state_focused), card(0x30, 0x1C))
-        addState(intArrayOf(android.R.attr.state_selected), card(0x30, 0x1C))
+        addState(intArrayOf(android.R.attr.state_pressed), pressed)
+        addState(intArrayOf(android.R.attr.state_focused), focused)
+        addState(intArrayOf(android.R.attr.state_selected), focused)
         addState(intArrayOf(), ColorDrawable(Color.TRANSPARENT))
     }
 }
@@ -207,6 +228,8 @@ internal fun MainActivity.updateWaves() {
         android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE)
     }.getOrDefault(1f)
     waves.fps = if (prefs.waves60) 60 else 30
+    waves.speed = prefs.waveSpeed.factor
+    waves.intensity = prefs.waveStrength.factor
     waves.running = prefs.animations && !power.isPowerSaveMode && systemAnim > 0f && hasWindowFocusOrResumed()
 }
 

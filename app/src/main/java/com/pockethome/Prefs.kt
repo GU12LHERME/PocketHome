@@ -11,7 +11,27 @@ class Prefs(context: Context) {
     // ------------------------------------------------------------ Opções fixas
 
     enum class IconSize(val label: String, val dp: Int) {
-        SMALL("Pequeno", 48), MEDIUM("Médio", 64), LARGE("Grande", 80), HUGE("Enorme", 96)
+        TINY("Mínimo", 40), SMALL("Pequeno", 48), SMALL_PLUS("Pequeno +", 56), MEDIUM("Médio", 64),
+        MEDIUM_PLUS("Médio +", 72), LARGE("Grande", 80), LARGE_PLUS("Grande +", 88), HUGE("Enorme", 96),
+        GIANT("Gigante", 112),
+    }
+
+    /** Quando mostrar o nome do app embaixo do ícone. */
+    enum class LabelMode(val label: String) {
+        ALWAYS("Sempre"), SELECTED("Só no selecionado"), NEVER("Nunca")
+    }
+
+    /** Como o app selecionado é destacado na grade. */
+    enum class SelectStyle(val label: String) {
+        CARD("Cartão"), OUTLINE("Contorno"), ZOOM("Só aumentar o ícone")
+    }
+
+    enum class WaveSpeed(val label: String, val factor: Float) {
+        SLOW("Lenta", 0.55f), NORMAL("Normal", 1f), FAST("Rápida", 1.7f)
+    }
+
+    enum class WaveStrength(val label: String, val factor: Float) {
+        SOFT("Suave", 0.55f), NORMAL("Normal", 1f), STRONG("Forte", 1.6f)
     }
 
     enum class Accent(val label: String, val color: Int) {
@@ -114,9 +134,30 @@ class Prefs(context: Context) {
         get() = enumOr(KEY_SORT, Sort.ALPHA)
         set(v) = putEnum(KEY_SORT, v)
 
-    var showLabels: Boolean
-        get() = sp.getBoolean(KEY_LABELS, true)
-        set(v) = sp.edit().putBoolean(KEY_LABELS, v).apply()
+    /** Nomes: Sempre / Só no selecionado / Nunca (antes era só liga/desliga, que vira Sempre/Nunca). */
+    var labelMode: LabelMode
+        get() = enumOr(KEY_LABEL_MODE, if (sp.getBoolean(KEY_LABELS, true)) LabelMode.ALWAYS else LabelMode.NEVER)
+        set(v) = putEnum(KEY_LABEL_MODE, v)
+
+    /** Algum nome aparece (sempre ou no selecionado)? */
+    val showLabels: Boolean get() = labelMode != LabelMode.NEVER
+
+    var selectStyle: SelectStyle
+        get() = enumOr(KEY_SELECT_STYLE, SelectStyle.CARD)
+        set(v) = putEnum(KEY_SELECT_STYLE, v)
+
+    /** O ícone selecionado fica um pouco maior (com "Só aumentar o ícone", sempre fica). */
+    var selectZoom: Boolean
+        get() = selectStyle == SelectStyle.ZOOM || sp.getBoolean(KEY_SELECT_ZOOM, true)
+        set(v) = sp.edit().putBoolean(KEY_SELECT_ZOOM, v).apply()
+
+    var waveSpeed: WaveSpeed
+        get() = enumOr(KEY_WAVE_SPEED, WaveSpeed.NORMAL)
+        set(v) = putEnum(KEY_WAVE_SPEED, v)
+
+    var waveStrength: WaveStrength
+        get() = enumOr(KEY_WAVE_STRENGTH, WaveStrength.NORMAL)
+        set(v) = putEnum(KEY_WAVE_STRENGTH, v)
 
     var showHints: Boolean
         get() = sp.getBoolean(KEY_HINTS, true)
@@ -308,6 +349,7 @@ class Prefs(context: Context) {
         sp.edit().apply {
             listOf(KEY_ICON_SIZE, KEY_ACCENT, KEY_BACKGROUND, KEY_DIM, KEY_SORT, KEY_LABELS, KEY_HINTS,
                 KEY_ANIM, KEY_CONFIRM_B, KEY_FULLSCREEN, KEY_SHAPE, KEY_AMBIENT, KEY_CONTINUE, KEY_SHADOW, KEY_WAVES, KEY_WAVES60, KEY_WAVE_COLOR,
+                KEY_LABEL_MODE, KEY_SELECT_STYLE, KEY_SELECT_ZOOM, KEY_WAVE_SPEED, KEY_WAVE_STRENGTH,
                 KEY_HIDDEN_TABS, KEY_TAB_ID, KEY_SPACING, KEY_TEXT_SIZE, KEY_COLS_PORTRAIT, KEY_COLS_LANDSCAPE,
             ).forEach(::remove)
         }.apply()
@@ -345,6 +387,11 @@ class Prefs(context: Context) {
         private const val KEY_DIM = "dim"
         private const val KEY_SORT = "sort"
         private const val KEY_LABELS = "show_labels"
+        private const val KEY_LABEL_MODE = "label_mode"
+        private const val KEY_SELECT_STYLE = "select_style"
+        private const val KEY_SELECT_ZOOM = "select_zoom"
+        private const val KEY_WAVE_SPEED = "wave_speed"
+        private const val KEY_WAVE_STRENGTH = "wave_strength"
         private const val KEY_HINTS = "show_hints"
         private const val KEY_SPACING = "spacing2"
         const val TAB_ALL = "ALL"
