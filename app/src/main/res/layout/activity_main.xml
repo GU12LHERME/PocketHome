@@ -130,6 +130,8 @@
                 android:paddingHorizontal="12dp"
                 android:paddingTop="6dp"
                 android:paddingBottom="24dp"
+                android:fadingEdgeLength="36dp"
+                android:requiresFadingEdge="vertical"
                 android:scrollbars="none"
                 android:scrollingCache="false"
                 android:stretchMode="columnWidth"
@@ -150,12 +152,6 @@
                 android:textSize="10sp"
                 android:visibility="gone" />
 
-            <!-- Degradê fixo no rodapé (mais leve que o fading edge da lista) -->
-            <View
-                android:id="@+id/fade"
-                android:layout_width="match_parent"
-                android:layout_height="28dp"
-                android:layout_gravity="bottom" />
 
             <TextView
                 android:id="@+id/empty"

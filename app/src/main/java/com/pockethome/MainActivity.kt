@@ -48,7 +48,6 @@ class MainActivity : Activity() {
     private lateinit var empty: TextView
     private lateinit var tabs: LinearLayout
     private lateinit var tabsScroll: android.widget.HorizontalScrollView
-    private lateinit var fade: View
     private lateinit var hints: LinearLayout
     private lateinit var sheet: MenuSheet
 
@@ -81,7 +80,6 @@ class MainActivity : Activity() {
         ambient = findViewById(R.id.ambient)
         continueRow = findViewById(R.id.continue_row)
         continueItems = findViewById(R.id.continue_items)
-        fade = findViewById(R.id.fade)
         hints = findViewById(R.id.hints)
         // Toque: engrenagem abre o menu; tocar e segurar abre direto a personalização.
         findViewById<View>(R.id.settings).apply {
@@ -365,7 +363,6 @@ class MainActivity : Activity() {
         // Um só fundo, na janela (menos sobreposição de pintura que fundo na janela + na tela).
         root.background = null
         window.setBackgroundDrawable(GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(bg.top, bg.bottom)))
-        updateFade()
 
         dim.setBackgroundColor(Color.argb(prefs.dim.alpha, 0, 0, 0))
 
@@ -394,13 +391,6 @@ class MainActivity : Activity() {
 
     private fun iconPx() = dp(prefs.iconSize.dp.toFloat()).toInt()
 
-    /** Degradê do rodapé da grade, na cor do fundo (ou escuro, com papel de parede). */
-    private fun updateFade() {
-        val end = if (wallpaper.visibility == View.VISIBLE) 0x99000000.toInt() else prefs.background.bottom
-        fade.background = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(end and 0x00FFFFFF, end)
-        )
-    }
 
     /**
      * Grade: número de colunas escolhido (em pé / deitado) ou automático pelo tamanho do ícone.
@@ -1109,7 +1099,6 @@ class MainActivity : Activity() {
         dim.visibility = wallpaper.visibility
         adapter.shadow = bmp != null
         adapter.notifyDataSetChanged()
-        updateFade()
     }
 
     // ================================================================ Util
