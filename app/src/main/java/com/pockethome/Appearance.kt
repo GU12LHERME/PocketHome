@@ -100,10 +100,13 @@ internal fun MainActivity.applyGridSpec(width: Int, portrait: Boolean) {
         textDensity = metrics.density * resources.configuration.fontScale,
     )
     val cols = spec.cols; val cell = spec.cell; val px = spec.iconPx
+    val info = "${if (portrait) "em pé" else "deitado"}, largura ${width}px, $cols colunas × ${cell}px, ícone ${px}px"
+    // Mesma grade de antes (ex.: mudou uma opção que não mexe na grade): nada a fazer.
+    if (info == Diag.gridInfo && grid.numColumns == cols && grid.columnWidth == cell && adapter.iconPx == px) return
     Diag.layoutPasses++
     Diag.skippedPasses = grid.skippedPasses
-    Diag.gridInfo = "${if (portrait) "em pé" else "deitado"}, largura ${width}px, $cols colunas × ${cell}px, ícone ${px}px"
-    Diag.log("Grade", Diag.gridInfo)
+    Diag.gridInfo = info
+    Diag.log("Grade", info)
     if (grid.numColumns != cols) grid.numColumns = cols
     if (grid.columnWidth != cell) grid.columnWidth = cell
     if (adapter.iconPx != px) {
