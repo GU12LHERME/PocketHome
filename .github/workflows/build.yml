@@ -38,13 +38,22 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_B64" ]; then echo "$KEYSTORE_B64" | base64 -d > app/release.jks; else unset LAUNCHER_KEYSTORE; fi
           chmod +x gradlew
-          ./gradlew --no-daemon --stacktrace assembleRelease 2>&1 | tee gradle-build.log
+          ./gradlew --no-daemon --stacktrace assembleRelease lintRelease 2>&1 | tee gradle-build.log
       - name: Renomear APK
         run: |
           VERSION=$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
           mkdir -p dist
           cp app/build/outputs/apk/release/*.apk "dist/PocketHome-$VERSION-${{ github.run_number }}.apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs dist/*.apk | tee assinatura.txt
+      - name: Resumo da análise (lint e avisos do compilador)
+        if: always()
+        run: |
+          echo "## Lint" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f app/build/reports/lint-resumo.txt ]; then
+            tail -n 3 app/build/reports/lint-resumo.txt >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "## Avisos do Kotlin" >> "$GITHUB_STEP_SUMMARY"
+          grep -c "^w: " gradle-build.log >> "$GITHUB_STEP_SUMMARY" || echo 0 >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: PocketHome-apk
@@ -55,5 +64,6 @@ jobs:
           name: logs
           path: |
             gradle-build.log
+            app/build/reports/lint-resumo.txt
             assinatura.txt
             app/build/reports/**

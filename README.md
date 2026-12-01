@@ -58,3 +58,16 @@ atualizar se você desinstalar antes. Para atualizar por cima, crie estes secret
 - `LAUNCHER_KEYSTORE_PASSWORD`, `LAUNCHER_KEY_ALIAS`, `LAUNCHER_KEY_PASSWORD`
 
 Pode usar a mesma keystore do CHDify.
+
+## Diagnóstico
+
+Menu → Diagnóstico tem ferramentas para achar bugs e lentidão:
+
+- **Painel de desempenho**: FPS, quadros travados, pior quadro, memória, cache de ícones e grade, ao vivo
+- **Detector de problemas (StrictMode)**: registra trabalho pesado feito na thread principal
+- **Teste de carregamento**: mede a lista de apps com cache em memória, lendo do disco e desenhando do zero
+- **Registro de eventos**: últimos eventos com tempos (carregamentos, giros de tela, erros)
+- **Último travamento**: se o launcher fechar sozinho, o erro fica salvo aqui
+- **Gerar relatório completo**: aparelho, tela, configurações, medições e eventos, para compartilhar
+
+O CI também roda o lint (análise estática) a cada build; o relatório fica nos artefatos "logs".

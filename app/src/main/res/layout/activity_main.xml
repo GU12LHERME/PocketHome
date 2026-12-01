@@ -70,7 +70,7 @@
             android:layout_height="0dp"
             android:layout_weight="1">
 
-            <GridView
+            <com.pockethome.AutoGridView
                 android:id="@+id/grid"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
@@ -87,6 +87,20 @@
                 android:scrollingCache="false"
                 android:stretchMode="columnWidth"
                 android:verticalSpacing="6dp" />
+
+            <!-- Painel de desempenho (Diagnóstico) -->
+            <TextView
+                android:id="@+id/hud"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|start"
+                android:layout_margin="8dp"
+                android:background="#CC000000"
+                android:fontFamily="monospace"
+                android:padding="8dp"
+                android:textColor="#FF9CFF9C"
+                android:textSize="11sp"
+                android:visibility="gone" />
 
             <!-- Degradê fixo no rodapé (mais leve que o fading edge da lista) -->
             <View

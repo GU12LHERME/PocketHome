@@ -159,6 +159,31 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
     }
 
+    /** Texto longo rolável (registro de eventos, relatório), com ações embaixo. */
+    fun text(title: String, content: String, rows: List<Row>, subtitle: String? = null) {
+        val tv = TextView(activity).apply {
+            text = content
+            setTextColor(0xE6FFFFFF.toInt())
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            typeface = Typeface.MONOSPACE
+            setTextIsSelectable(false)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+        }
+        val box = ScrollView(activity).apply {
+            isFocusable = true
+            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(0x33000000) }
+            addView(tv)
+        }
+        val wrap = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), 0, dp(10), dp(6))
+            addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                (activity.resources.displayMetrics.heightPixels * 0.42f).toInt()))
+        }
+        show(title, rows, subtitle = subtitle, extra = wrap)
+        box.post { box.fullScroll(View.FOCUS_DOWN) }
+    }
+
     // ------------------------------------------------------------------ Construção
 
     private fun header(title: String, subtitle: String?) = LinearLayout(activity).apply {

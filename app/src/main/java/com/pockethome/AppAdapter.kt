@@ -17,7 +17,9 @@ import android.widget.TextView
 import java.io.File
 import java.security.MessageDigest
 import java.text.Collator
+import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 
 /** Um app instalado. [originalLabel] é o nome do sistema; [label] pode ser o nome personalizado. */
 data class AppEntry(
@@ -42,6 +44,11 @@ object AppRepository {
     private val bitmapCache = ConcurrentHashMap<String, Bitmap>()
     private val labelCache = ConcurrentHashMap<String, String>()
 
+    /** Ícones são lidos/desenhados em paralelo (até 4 de cada vez). */
+    private val pool = Executors.newFixedThreadPool(
+        Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+    ) { r -> Thread(r, "icones").apply { priority = Thread.NORM_PRIORITY - 1 } }
+
     /** Trechos de nome de pacote de emuladores e frontends comuns. */
     private val GAME_HINTS = listOf(
         "retroarch", "dolphin", "ppsspp", "aethersx2", "nethersx2", "duckstation", "yuzu", "sudachi",
@@ -59,6 +66,12 @@ object AppRepository {
         labelCache.keys.removeAll { it.startsWith("$packageName/") }
     }
 
+    /** Limpa o cache de ícones da memória e do disco (ferramenta de diagnóstico). */
+    fun clearAll(context: Context) {
+        invalidate(null)
+        File(context.cacheDir, "icons").deleteRecursively()
+    }
+
     /** Todos os apps abríveis (inclui ocultos), sem o próprio launcher. Roda fora da thread principal. */
     fun queryAll(context: Context, prefs: Prefs, iconPx: Int): List<AppEntry> {
         val pm = context.packageManager
@@ -69,11 +82,12 @@ object AppRepository {
         val dir = File(context.cacheDir, "icons").apply { mkdirs() }
         val usedFiles = HashSet<String>()
 
-        val result = pm.queryIntentActivities(intent, 0)
-            .asSequence()
+        val infos = pm.queryIntentActivities(intent, 0)
             .filter { it.activityInfo.packageName != context.packageName }
             .distinctBy { ComponentName(it.activityInfo.packageName, it.activityInfo.name) }
-            .map { ri ->
+
+        val tasks = infos.map { ri ->
+            Callable {
                 val info = ri.activityInfo
                 val ai = info.applicationInfo
                 val component = ComponentName(info.packageName, info.name)
@@ -82,14 +96,20 @@ object AppRepository {
                 val stamp = runCatching { File(ai.sourceDir).lastModified() }.getOrDefault(0L)
                 val cacheKey = "$key|$stamp|$iconPx"
                 val fileName = sha1(cacheKey) + ".png"
-                usedFiles += fileName
+                synchronized(usedFiles) { usedFiles += fileName }
 
-                val icon = bitmapCache[cacheKey] ?: run {
+                val icon = bitmapCache[cacheKey]?.also { Diag.iconMemHits.incrementAndGet() } ?: run {
                     val file = File(dir, fileName)
-                    val bmp = (if (file.exists()) BitmapFactory.decodeFile(file.path) else null)
-                        ?: render(ri.loadIcon(pm), iconPx).also { b ->
+                    val fromDisk = if (file.exists()) BitmapFactory.decodeFile(file.path) else null
+                    val bmp = if (fromDisk != null) {
+                        Diag.iconDiskHits.incrementAndGet(); fromDisk
+                    } else {
+                        Diag.iconRenders.incrementAndGet()
+                        render(ri.loadIcon(pm), iconPx).also { b ->
                             runCatching { file.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+                                .onFailure { Diag.error("Ícones", "falha ao salvar $key", it) }
                         }
+                    }
                     bitmapCache.keys.removeAll { it.startsWith("$key|") }
                     bitmapCache[cacheKey] = bmp
                     bmp
@@ -106,7 +126,10 @@ object AppRepository {
                     game = key in forcedGames || (autoGame && key !in forcedApps),
                 )
             }
-            .toList()
+        }
+        val result = pool.invokeAll(tasks).mapNotNull { f ->
+            runCatching { f.get() }.onFailure { Diag.error("Apps", "falha ao carregar um app", it.cause ?: it) }.getOrNull()
+        }
 
         // Apaga do disco ícones de apps removidos ou de tamanhos antigos.
         dir.listFiles()?.forEach { if (it.name !in usedFiles) it.delete() }

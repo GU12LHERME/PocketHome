@@ -103,6 +103,19 @@ class Prefs(context: Context) {
         get() = sp.getInt(KEY_COLS_LANDSCAPE, 0)
         set(v) = sp.edit().putInt(KEY_COLS_LANDSCAPE, v).apply()
 
+    var fullscreen: Boolean
+        get() = sp.getBoolean(KEY_FULLSCREEN, false)
+        set(v) = sp.edit().putBoolean(KEY_FULLSCREEN, v).apply()
+
+    // Diagnóstico (não entram em "restaurar padrão")
+    var showHud: Boolean
+        get() = sp.getBoolean(KEY_HUD, false)
+        set(v) = sp.edit().putBoolean(KEY_HUD, v).apply()
+
+    var strictMode: Boolean
+        get() = sp.getBoolean(KEY_STRICT, false)
+        set(v) = sp.edit().putBoolean(KEY_STRICT, v).apply()
+
     var animations: Boolean
         get() = sp.getBoolean(KEY_ANIM, true)
         set(v) = sp.edit().putBoolean(KEY_ANIM, v).apply()
@@ -192,10 +205,16 @@ class Prefs(context: Context) {
     fun resetAppearance() {
         sp.edit().apply {
             listOf(KEY_ICON_SIZE, KEY_ACCENT, KEY_BACKGROUND, KEY_DIM, KEY_SORT, KEY_LABELS, KEY_HINTS,
-                KEY_ANIM, KEY_CONFIRM_B, KEY_SPACING, KEY_TEXT_SIZE, KEY_COLS_PORTRAIT, KEY_COLS_LANDSCAPE,
+                KEY_ANIM, KEY_CONFIRM_B, KEY_FULLSCREEN, KEY_SPACING, KEY_TEXT_SIZE, KEY_COLS_PORTRAIT, KEY_COLS_LANDSCAPE,
             ).forEach(::remove)
         }.apply()
     }
+
+    /** Configurações em texto, para o relatório de diagnóstico (sem nomes de apps). */
+    fun dump(): List<String> = sp.all.entries
+        .filter { (k, _) -> !k.startsWith("count:") && !k.startsWith("last:") && !k.startsWith("label:") }
+        .sortedBy { it.key }
+        .map { (k, v) -> if (v is Set<*>) "$k: ${v.size} itens" else if (k == KEY_WALLPAPER) "$k: definido" else if (k == KEY_PINNED) "$k: ${v.toString().lines().count { it.isNotBlank() }} itens" else "$k: $v" }
 
     // ------------------------------------------------------------ Util
 
@@ -214,6 +233,9 @@ class Prefs(context: Context) {
         private const val KEY_HINTS = "show_hints"
         private const val KEY_SPACING = "spacing2"
         private const val KEY_TAB = "tab"
+        private const val KEY_FULLSCREEN = "fullscreen"
+        private const val KEY_HUD = "diag_hud"
+        private const val KEY_STRICT = "diag_strict"
         private const val KEY_FORCED_GAMES = "forced_games"
         private const val KEY_FORCED_APPS = "forced_apps"
         private const val KEY_TEXT_SIZE = "text_size"

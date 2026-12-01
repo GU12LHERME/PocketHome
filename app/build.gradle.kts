@@ -17,7 +17,7 @@ android {
         minSdk = 29
         targetSdk = 36
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "1.5.0"
+        versionName = "1.6.0"
     }
 
     signingConfigs {
@@ -38,6 +38,15 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             signingConfig = if (keystorePath != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
+    }
+
+    // Análise estática (lint) em todo build do CI. Não bloqueia; o relatório vai nos artefatos.
+    lint {
+        abortOnError = false
+        checkReleaseBuilds = false
+        htmlReport = true
+        textReport = true
+        textOutput = file("build/reports/lint-resumo.txt")
     }
 
     compileOptions {

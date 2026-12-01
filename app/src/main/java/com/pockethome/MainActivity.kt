@@ -38,7 +38,8 @@ class MainActivity : Activity() {
     private lateinit var adapter: AppAdapter
 
     private lateinit var root: View
-    private lateinit var grid: GridView
+    private lateinit var grid: AutoGridView
+    private lateinit var hud: TextView
     private lateinit var wallpaper: ImageView
     private lateinit var dim: View
     private lateinit var empty: TextView
@@ -71,6 +72,7 @@ class MainActivity : Activity() {
         dim = findViewById(R.id.dim)
         empty = findViewById(R.id.empty)
         tabs = findViewById(R.id.tabs)
+        hud = findViewById(R.id.hud)
         fade = findViewById(R.id.fade)
         hints = findViewById(R.id.hints)
         // Toque: engrenagem abre o menu; tocar e segurar abre direto a personalização.
@@ -83,8 +85,8 @@ class MainActivity : Activity() {
         grid.adapter = adapter
         grid.setOnItemClickListener { _, _, pos, _ -> launch(pos) }
         grid.setOnItemLongClickListener { _, _, pos, _ -> appMenu(pos); true }
-        // Recalcula as colunas sempre que a largura da grade muda (girar a tela, janela dividida...).
-        grid.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or_, _ -> if (r - l != or_ - ol) layoutGrid() }
+        // Colunas e ícones são decididos na medição da grade, já com a largura nova (ver AutoGridView).
+        grid.onSpec = { width, portrait -> applyGridSpec(width, portrait) }
         grid.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) = highlight(pos)
             override fun onNothingSelected(parent: AdapterView<*>?) = highlight(-1)
@@ -107,13 +109,167 @@ class MainActivity : Activity() {
 
         applyAppearance()
         loadWallpaper()
+        if (Diag.lastCrash(this) != null) toast("O launcher fechou inesperadamente antes. Veja em Menu → Diagnóstico")
     }
 
     override fun onResume() {
         super.onResume()
+        applyFullscreen()
+        if (prefs.showHud) startHud()
         // Recarrega só se algo mudou (app instalado/removido, ou um app aberto mudou a ordem por uso).
         if (dirty || (orderDirty && prefs.sort != Prefs.Sort.ALPHA)) loadApps()
         orderDirty = false
+    }
+
+    override fun onPause() {
+        stopHud()
+        super.onPause()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) applyFullscreen()
+    }
+
+    private fun applyFullscreen() {
+        val full = prefs.fullscreen
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.insetsController?.let { c ->
+                if (full) {
+                    c.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    c.hide(android.view.WindowInsets.Type.systemBars())
+                } else {
+                    c.show(android.view.WindowInsets.Type.systemBars())
+                }
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = if (full)
+                View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            else 0
+        }
+    }
+
+    // ================================================================ Diagnóstico
+
+    private val hudTick = object : Runnable {
+        override fun run() {
+            val (frames, jank, worst) = Diag.takeFrameWindow()
+            hud.text = buildString {
+                append("FPS ").append(frames)
+                append(" · travados ").append(jank)
+                append(" · pior ").append("%.1f".format(worst)).append(" ms\n")
+                append(Diag.memoryLine()).append('\n')
+                append("ícones: ").append(Diag.cacheLine()).append('\n')
+                append("carga: ").append(Diag.lastLoadApps).append(" apps em ").append(Diag.lastLoadMs).append(" ms\n")
+                append(Diag.gridInfo)
+            }
+            main.postDelayed(this, 1000)
+        }
+    }
+
+    private fun startHud() {
+        hud.visibility = View.VISIBLE
+        Diag.startFrameMetrics(this)
+        main.removeCallbacks(hudTick)
+        main.post(hudTick)
+    }
+
+    private fun stopHud() {
+        main.removeCallbacks(hudTick)
+        Diag.stopFrameMetrics(this)
+    }
+
+    private fun diagnosticsMenu(focus: Int = 0) {
+        val crash = Diag.lastCrash(this)
+        val rows = mutableListOf(
+            MenuSheet.Row("Painel de desempenho", value = if (prefs.showHud) "Ligado" else "Desligado", closeOnClick = false) { h ->
+                prefs.showHud = !prefs.showHud
+                if (prefs.showHud) startHud() else { stopHud(); hud.visibility = View.GONE }
+                h.setValue(if (prefs.showHud) "Ligado" else "Desligado")
+            },
+            MenuSheet.Row("Detector de problemas (StrictMode)", value = if (prefs.strictMode) "Ligado" else "Desligado", closeOnClick = false) { h ->
+                prefs.strictMode = !prefs.strictMode
+                Diag.applyStrictMode(prefs.strictMode)
+                h.setValue(if (prefs.strictMode) "Ligado" else "Desligado")
+            },
+            MenuSheet.Row("Teste de carregamento", submenu = true) { loadBenchmark() },
+            MenuSheet.Row("Registro de eventos", submenu = true) {
+                sheet.text("Registro de eventos", Diag.recent(200).joinToString("\n").ifEmpty { "(vazio)" },
+                    listOf(MenuSheet.Row("Voltar") { diagnosticsMenu(3) }))
+            },
+        )
+        if (crash != null) rows += MenuSheet.Row("Último travamento", value = "ver", danger = true, submenu = true) {
+            sheet.text("Último travamento", crash, listOf(
+                MenuSheet.Row("Compartilhar") { share("Travamento PocketHome", crash) },
+                MenuSheet.Row("Apagar", danger = true) { Diag.clearCrash(this); diagnosticsMenu() },
+                MenuSheet.Row("Voltar") { diagnosticsMenu() },
+            ))
+        }
+        rows += MenuSheet.Row("Limpar cache de ícones") {
+            AppRepository.clearAll(this); Diag.log("Diag", "cache de ícones limpo"); loadApps()
+            toast("Cache limpo, recarregando ícones")
+        }
+        rows += MenuSheet.Row("Gerar relatório completo") { showReport() }
+        sheet.show("Diagnóstico", rows, focus = focus, subtitle = "Ferramentas para achar bugs e lentidão")
+    }
+
+    /** Mede: lista de apps, leitura dos ícones do disco, e desenho do zero. */
+    private fun loadBenchmark() {
+        toast("Medindo… pode levar alguns segundos")
+        val px = iconPx()
+        worker.execute {
+            fun measure(): Long {
+                val t0 = android.os.SystemClock.elapsedRealtime()
+                AppRepository.queryAll(this, prefs, px)
+                return android.os.SystemClock.elapsedRealtime() - t0
+            }
+            val warm = measure()                  // tudo em memória
+            AppRepository.invalidate(null)
+            val disk = measure()                  // lendo PNGs do disco
+            AppRepository.clearAll(this)
+            val cold = measure()                  // desenhando todos os ícones
+            val apps = AppRepository.queryAll(this, prefs, px)
+            val text = "Apps: ${apps.size}\n" +
+                "Com cache em memória: $warm ms\n" +
+                "Lendo do disco: $disk ms\n" +
+                "Desenhando do zero: $cold ms\n\n" +
+                "Memória: ${Diag.memoryLine()}"
+            Diag.log("Teste", text.replace("\n", " | "))
+            main.post {
+                allApps = apps
+                refreshGrid()
+                sheet.text("Teste de carregamento", text, listOf(
+                    MenuSheet.Row("Compartilhar") { share("Teste PocketHome", text) },
+                    MenuSheet.Row("Voltar") { diagnosticsMenu(2) },
+                ))
+            }
+        }
+    }
+
+    private fun showReport() {
+        val report = Diag.report(this, prefs, mapOf(
+            "Apps (todos/visíveis)" to "${allApps.size}/${adapter.count}",
+            "Aba" to currentTab().label,
+            "Ocultos" to prefs.hidden.size.toString(),
+            "Papel de parede" to if (wallpaper.visibility == View.VISIBLE) "sim" else "não",
+        ))
+        sheet.text("Relatório", report, listOf(
+            MenuSheet.Row("Compartilhar") { share("Relatório PocketHome", report) },
+            MenuSheet.Row("Copiar") {
+                val cm = getSystemService(android.content.ClipboardManager::class.java)
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("Relatório PocketHome", report))
+                toast("Relatório copiado")
+            },
+            MenuSheet.Row("Voltar") { diagnosticsMenu() },
+        ), subtitle = "Compartilhe ou cole na conversa para análise")
+    }
+
+    private fun share(subject: String, text: String) {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_SUBJECT, subject)
+            .putExtra(Intent.EXTRA_TEXT, text)
+        startSafely(Intent.createChooser(send, subject))
     }
 
     override fun onDestroy() {
@@ -139,6 +295,7 @@ class MainActivity : Activity() {
     /** Girou a tela: refaz o cabeçalho e as colunas. */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        Diag.log("Tela", "girou: ${newConfig.screenWidthDp}×${newConfig.screenHeightDp} dp")
         sheet.dismiss()
         applyAppearance()
     }
@@ -198,23 +355,26 @@ class MainActivity : Activity() {
      * Grade: número de colunas escolhido (em pé / deitado) ou automático pelo tamanho do ícone.
      * As colunas dividem a largura toda, sem sobras nas laterais.
      */
-    private fun layoutGrid() {
-        val width = grid.width - grid.paddingLeft - grid.paddingRight
-        if (width <= 0) return
-        val portrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+    private fun layoutGrid() = grid.recomputeSpec()
+
+    /** Chamado pela AutoGridView durante a medição, com a largura útil e a orientação reais. */
+    private fun applyGridSpec(width: Int, portrait: Boolean) {
         val chosen = if (portrait) prefs.columnsPortrait else prefs.columnsLandscape
         val iconPx = iconPx()
         val minCell = iconPx + dp(20f).toInt()
         val cols = if (chosen > 0) chosen else (width / minCell).coerceIn(3, 12)
         val cell = width / cols
-        // Se o usuário pedir muitas colunas, o ícone encolhe para caber.
-        val px = minOf(iconPx, cell - dp(12f).toInt())
-        // Só redesenha a grade se algo mudou de fato.
-        if (grid.numColumns == cols && grid.columnWidth == cell && adapter.iconPx == px) return
-        adapter.iconPx = px
-        grid.numColumns = cols
-        grid.columnWidth = cell
-        adapter.notifyDataSetChanged()
+        // Se o usuário pedir muitas colunas, o ícone encolhe para caber na célula.
+        val px = minOf(iconPx, cell - dp(12f).toInt()).coerceAtLeast(dp(24f).toInt())
+        Diag.layoutPasses++
+        Diag.gridInfo = "${if (portrait) "em pé" else "deitado"}, largura ${width}px, $cols colunas × ${cell}px, ícone ${px}px"
+        Diag.log("Grade", Diag.gridInfo)
+        if (grid.numColumns != cols) grid.numColumns = cols
+        if (grid.columnWidth != cell) grid.columnWidth = cell
+        if (adapter.iconPx != px) {
+            adapter.iconPx = px
+            adapter.notifyDataSetChanged()
+        }
     }
 
     private fun selectorDrawable(accent: Int): StateListDrawable {
@@ -406,7 +566,13 @@ class MainActivity : Activity() {
         dirty = false
         val px = iconPx()
         worker.execute {
-            val apps = AppRepository.queryAll(this, prefs, px)
+            val t0 = android.os.SystemClock.elapsedRealtime()
+            val apps = runCatching { AppRepository.queryAll(this, prefs, px) }
+                .onFailure { Diag.error("Apps", "falha ao listar apps", it) }
+                .getOrDefault(allApps)
+            Diag.lastLoadMs = android.os.SystemClock.elapsedRealtime() - t0
+            Diag.lastLoadApps = apps.size
+            Diag.log("Apps", "${apps.size} apps carregados em ${Diag.lastLoadMs} ms (${Diag.cacheLine()})")
             main.post {
                 loading = false
                 loadedIconPx = px
@@ -524,6 +690,8 @@ class MainActivity : Activity() {
                 if (!startSafely(Intent(Settings.ACTION_HOME_SETTINGS))) startSafely(Intent(Settings.ACTION_SETTINGS))
             })
             add(MenuSheet.Row(getString(R.string.android_settings)) { startSafely(Intent(Settings.ACTION_SETTINGS)) })
+            add(MenuSheet.Row("Diagnóstico", value = if (Diag.lastCrash(this@MainActivity) != null) "erro salvo" else null,
+                submenu = true) { diagnosticsMenu() })
         }
         sheet.show(getString(R.string.app_name), rows, subtitle = "Versão ${versionName()}")
     }
@@ -560,6 +728,7 @@ class MainActivity : Activity() {
         choiceRow("Ordenar apps", Prefs.Sort.entries, prefs.sort, { it.label }) { prefs.sort = it; refreshGrid(null) }
         rows += toggleRow("Nomes dos apps", { prefs.showLabels }) { prefs.showLabels = it }
         rows += toggleRow("Dicas dos botões (tela deitada)", { prefs.showHints }) { prefs.showHints = it }
+        rows += toggleRow("Tela cheia", { prefs.fullscreen }) { prefs.fullscreen = it; applyFullscreen() }
         rows += toggleRow("Animações", { prefs.animations }) { prefs.animations = it }
         rows += MenuSheet.Row("Botão de confirmar", value = confirmLabel(), closeOnClick = false) { h ->
             prefs.confirmWithB = !prefs.confirmWithB; applyAppearance(); h.setValue(confirmLabel())
