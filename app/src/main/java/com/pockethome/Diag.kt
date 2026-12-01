@@ -50,6 +50,15 @@ object Diag {
     @Volatile var appStart = 0L
     @Volatile var startupLogged = false
 
+    // Linha do tempo da abertura (ms desde o início do processo)
+    @Volatile var tActivity = 0L
+    @Volatile var tFirstFrame = 0L
+    @Volatile var tAppsLoaded = 0L
+    @Volatile var tIconsShown = 0L
+
+    /** Ícones que mais demoraram para desenhar (pacote → ms). */
+    val slowIcons = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     /** Existe travamento salvo? Lido fora da thread principal ao abrir o app. */
     @Volatile var hasCrash = false
 
@@ -62,6 +71,9 @@ object Diag {
     /** Soma do tempo de cada fase nos quadros travados, para saber o que mais pesa. */
     private val jankPhases = LongArray(8) // uma posição por fase em PHASES
     private var lastSlowLog = 0L
+    /** Histograma de duração dos quadros. */
+    private val HIST_LIMITS = floatArrayOf(8.4f, 11.2f, 16.7f, 33.4f, 50f)
+    private val hist = LongArray(HIST_LIMITS.size + 1)
 
     fun log(tag: String, msg: String) {
         val line = "${timeFmt.format(Date())} [$tag] $msg"
@@ -171,6 +183,7 @@ object Diag {
             frames++; totalFrames++
             val ms = total / 1_000_000f
             if (ms > worstFrameMs) worstFrameMs = ms
+            hist[HIST_LIMITS.indexOfFirst { ms < it }.let { if (it < 0) HIST_LIMITS.size else it }]++
             if (total > budgetNs) {
                 jankFrames++; totalJank++
                 val parts = LongArray(PHASES.size) { i -> metrics.getMetric(PHASES[i].second).coerceAtLeast(0) }
@@ -209,6 +222,104 @@ object Diag {
         frames = 0; jankFrames = 0; worstFrameMs = 0f
         return r
     }
+
+    /** Distribuição da duração dos quadros, em texto. */
+    fun histogram(): String {
+        val total = hist.sum()
+        if (total == 0L) return "sem dados (ligue o painel de desempenho)"
+        val names = listOf("< 8 ms", "8–11 ms", "11–17 ms", "17–33 ms", "33–50 ms", "> 50 ms")
+        return names.indices.joinToString("\n") { i ->
+            val pct = hist[i] * 100.0 / total
+            "  ${names[i].padEnd(9)} ${"█".repeat((pct / 4).toInt().coerceAtMost(25)).padEnd(25)} ${"%.1f".format(pct)}% (${hist[i]})"
+        }
+    }
+
+    /** Zera todas as medições, para um teste limpo. */
+    fun resetStats() {
+        frames = 0; jankFrames = 0; worstFrameMs = 0f
+        totalFrames = 0; totalJank = 0
+        jankPhases.fill(0); hist.fill(0)
+        iconMemHits.set(0); iconDiskHits.set(0); iconRenders.set(0)
+        layoutPasses = 0; slowIcons.clear(); mainBlocks = 0; worstBlockMs = 0
+        log("Diag", "medições zeradas")
+    }
+
+    // ------------------------------------------------------------------ Vigia da thread principal
+
+    @Volatile var mainBlocks = 0
+    @Volatile var worstBlockMs = 0L
+    @Volatile private var watchdog: Thread? = null
+
+    /**
+     * Detector de travamento: uma thread separada "cutuca" a thread principal a cada 100 ms.
+     * Se ela não responder em 300 ms, registra quanto tempo ficou presa e onde (pilha de chamadas).
+     */
+    fun setWatchdog(enabled: Boolean) {
+        watchdog?.interrupt(); watchdog = null
+        if (!enabled) return
+        val main = Handler(Looper.getMainLooper())
+        val t = Thread({
+            var lastPong = SystemClock.uptimeMillis()
+            val ping = Runnable { lastPong = SystemClock.uptimeMillis() }
+            var blockedSince = 0L
+            var reported = false
+            try {
+                while (!Thread.currentThread().isInterrupted) {
+                    main.post(ping)
+                    Thread.sleep(100)
+                    val late = SystemClock.uptimeMillis() - lastPong
+                    if (late > 300) {
+                        if (blockedSince == 0L) blockedSince = lastPong
+                        if (!reported) {
+                            reported = true
+                            val stack = Looper.getMainLooper().thread.stackTrace
+                            val ours = stack.filter { it.className.startsWith("com.pockethome") && !it.className.contains("Diag") }
+                            val where = (if (ours.isNotEmpty()) ours.take(3) else stack.take(3))
+                                .joinToString(" ← ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
+                            log("Vigia", "thread principal presa há $late ms em $where")
+                        }
+                    } else if (blockedSince != 0L) {
+                        val dur = lastPong - blockedSince
+                        mainBlocks++
+                        if (dur > worstBlockMs) worstBlockMs = dur
+                        log("Vigia", "liberou depois de ~$dur ms")
+                        blockedSince = 0L; reported = false
+                    }
+                }
+            } catch (_: InterruptedException) { }
+        }, "vigia")
+        t.isDaemon = true
+        t.priority = Thread.MIN_PRIORITY
+        t.start()
+        watchdog = t
+        log("Vigia", "ligado")
+    }
+
+    // ------------------------------------------------------------------ Sessão anterior
+
+    private fun logFile(ctx: Context) = File(ctx.filesDir, "registro.txt")
+    private fun previousLogFile(ctx: Context) = File(ctx.filesDir, "registro_anterior.txt")
+
+    /** Na abertura: o registro da última sessão vira "sessão anterior". Fora da thread principal. */
+    fun rotateLog(ctx: Context) {
+        runCatching { logFile(ctx).takeIf { it.exists() }?.renameTo(previousLogFile(ctx)) }
+    }
+
+    /** Salva o registro atual (chamado ao sair do launcher). Fora da thread principal. */
+    fun saveLog(ctx: Context) {
+        runCatching { logFile(ctx).writeText(recent().joinToString("\n")) }
+    }
+
+    fun previousLog(ctx: Context): String? = previousLogFile(ctx).takeIf { it.exists() }?.readText()
+
+    /** Só erros, avisos do StrictMode, travamentos e quadros lentos. */
+    fun problems(): List<String> = recent().filter { l ->
+        "ERRO" in l || "[StrictMode]" in l || "[Vigia]" in l || "[Quadro]" in l
+    }
+
+    fun timeline(): String =
+        if (tActivity == 0L) "sem dados"
+        else "processo → tela criada ${tActivity} ms → 1º quadro ${tFirstFrame} ms → apps carregados ${tAppsLoaded} ms → ícones na tela ${tIconsShown} ms"
 
     /** Em que fase os quadros travados gastaram tempo, em %. */
     fun jankBreakdown(): String {
@@ -255,6 +366,12 @@ object Diag {
             appendLine("Quadros medidos: $totalFrames, travados: $totalJank" +
                 (if (totalFrames > 0) " (${totalJank * 100 / totalFrames}%)" else ""))
             appendLine("Onde os travados gastaram tempo: ${jankBreakdown()}")
+            appendLine("Duração dos quadros:")
+            appendLine(histogram())
+            appendLine("Thread principal presa (vigia): $mainBlocks vezes, pior ${worstBlockMs} ms")
+            appendLine("Abertura: ${timeline()}")
+            if (slowIcons.isNotEmpty()) appendLine("Ícones mais lentos: " +
+                slowIcons.entries.sortedByDescending { it.value }.take(5).joinToString { "${it.key} ${it.value} ms" })
             extra.forEach { (k, v) -> appendLine("$k: $v") }
             appendLine()
             appendLine("--- Configurações ---")

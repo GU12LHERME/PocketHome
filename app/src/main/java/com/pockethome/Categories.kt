@@ -89,40 +89,45 @@ object Categorizer {
 
     private val STREAMING_GAMES = listOf("steamlink", "moonlight", "xcloud", "gamepass", "geforcenow", "playstation")
 
-    fun categorize(ai: ApplicationInfo, label: String): Category {
+    fun categorize(ai: ApplicationInfo, label: String): Category = explain(ai, label).first
+
+    /** Categoria e o motivo (qual regra decidiu), para o relatório de categorias. */
+    fun explain(ai: ApplicationInfo, label: String): Pair<Category, String> {
         val pkg = ai.packageName.lowercase()
         val name = label.lowercase()
-        fun has(words: List<String>) = words.any { it in pkg }
-        fun nameHas(words: List<String>) = words.any { it in name }
+        fun hit(words: List<String>) = words.firstOrNull { it in pkg }
+        fun nameHit(words: List<String>) = words.firstOrNull { it in name }
 
-        if (has(EMULATORS)) return Category.EMULATORS
-        if (has(STREAMING_GAMES)) return Category.GAMES
-        if (has(GOV)) return Category.GOV
-        if (has(FINANCE)) return Category.FINANCE
-        if (has(SHOPPING)) return Category.SHOPPING
+        hit(EMULATORS)?.let { return Category.EMULATORS to "emulador conhecido (\"$it\")" }
+        hit(STREAMING_GAMES)?.let { return Category.GAMES to "jogo por streaming (\"$it\")" }
+        hit(GOV)?.let { return Category.GOV to "governo (\"$it\")" }
+        hit(FINANCE)?.let { return Category.FINANCE to "banco/finanças (\"$it\")" }
+        hit(SHOPPING)?.let { return Category.SHOPPING to "loja (\"$it\")" }
 
         @Suppress("DEPRECATION")
-        if (ai.flags and ApplicationInfo.FLAG_IS_GAME != 0) return Category.GAMES
-        when (ai.category) {
-            ApplicationInfo.CATEGORY_GAME -> return Category.GAMES
-            ApplicationInfo.CATEGORY_AUDIO -> return Category.MUSIC
-            ApplicationInfo.CATEGORY_VIDEO -> return Category.VIDEO
-            ApplicationInfo.CATEGORY_IMAGE -> return Category.PHOTOS
-            ApplicationInfo.CATEGORY_SOCIAL -> return Category.SOCIAL
-            ApplicationInfo.CATEGORY_MAPS -> return Category.TRAVEL
-            ApplicationInfo.CATEGORY_PRODUCTIVITY -> return Category.PRODUCTIVITY
-            ApplicationInfo.CATEGORY_NEWS -> return Category.OTHER
+        if (ai.flags and ApplicationInfo.FLAG_IS_GAME != 0) return Category.GAMES to "app se declara jogo (isGame)"
+        val declared = when (ai.category) {
+            ApplicationInfo.CATEGORY_GAME -> Category.GAMES
+            ApplicationInfo.CATEGORY_AUDIO -> Category.MUSIC
+            ApplicationInfo.CATEGORY_VIDEO -> Category.VIDEO
+            ApplicationInfo.CATEGORY_IMAGE -> Category.PHOTOS
+            ApplicationInfo.CATEGORY_SOCIAL -> Category.SOCIAL
+            ApplicationInfo.CATEGORY_MAPS -> Category.TRAVEL
+            ApplicationInfo.CATEGORY_PRODUCTIVITY -> Category.PRODUCTIVITY
+            ApplicationInfo.CATEGORY_NEWS -> Category.OTHER
+            else -> if (Build.VERSION.SDK_INT >= 31 && ai.category == ApplicationInfo.CATEGORY_ACCESSIBILITY) Category.TOOLS else null
         }
-        if (Build.VERSION.SDK_INT >= 31 && ai.category == ApplicationInfo.CATEGORY_ACCESSIBILITY) return Category.TOOLS
+        declared?.let { return it to "categoria declarada ao Android (${ai.category})" }
 
-        if (has(SOCIAL)) return Category.SOCIAL
-        if (has(VIDEO)) return Category.VIDEO
-        if (has(MUSIC)) return Category.MUSIC
-        if (has(PHOTOS) || nameHas(listOf("câmera", "galeria", "fotos"))) return Category.PHOTOS
-        if (has(TRAVEL)) return Category.TRAVEL
-        if (has(PRODUCTIVITY)) return Category.PRODUCTIVITY
-        if (has(TOOLS) || nameHas(listOf("configurações", "calculadora", "relógio", "arquivos", "gravador"))) return Category.TOOLS
-        if (ai.flags and ApplicationInfo.FLAG_SYSTEM != 0) return Category.TOOLS
-        return Category.OTHER
+        hit(SOCIAL)?.let { return Category.SOCIAL to "palavra no pacote (\"$it\")" }
+        hit(VIDEO)?.let { return Category.VIDEO to "palavra no pacote (\"$it\")" }
+        hit(MUSIC)?.let { return Category.MUSIC to "palavra no pacote (\"$it\")" }
+        (hit(PHOTOS) ?: nameHit(listOf("câmera", "galeria", "fotos")))?.let { return Category.PHOTOS to "palavra (\"$it\")" }
+        hit(TRAVEL)?.let { return Category.TRAVEL to "palavra no pacote (\"$it\")" }
+        hit(PRODUCTIVITY)?.let { return Category.PRODUCTIVITY to "palavra no pacote (\"$it\")" }
+        (hit(TOOLS) ?: nameHit(listOf("configurações", "calculadora", "relógio", "arquivos", "gravador")))
+            ?.let { return Category.TOOLS to "palavra (\"$it\")" }
+        if (ai.flags and ApplicationInfo.FLAG_SYSTEM != 0) return Category.TOOLS to "app do sistema"
+        return Category.OTHER to "nenhuma regra (sem categoria declarada)"
     }
 }

@@ -48,14 +48,27 @@ governo, lojas...). Se algum ficar no lugar errado: X → Categoria.
 
 ## Diagnóstico
 
-Menu → Diagnóstico tem ferramentas para achar bugs e lentidão:
+Menu → Diagnóstico, em seções:
 
-- **Painel de desempenho**: FPS, quadros travados, pior quadro, memória, cache de ícones e grade, ao vivo
-- **Detector de problemas (StrictMode)**: registra trabalho pesado feito na thread principal
-- **Teste de carregamento**: mede a lista de apps com cache em memória, lendo do disco e desenhando do zero
-- **Registro de eventos**: últimos eventos com tempos (carregamentos, giros de tela, erros)
-- **Último travamento**: se o launcher fechar sozinho, o erro fica salvo aqui
-- **Gerar relatório completo**: aparelho, tela, configurações, medições e eventos, para compartilhar
+**Medições**
+- **Painel de desempenho**: FPS, quadros travados, memória, cache e grade, ao vivo
+- **Zerar medições**: começa um teste limpo
+- **Teste de carregamento**: lista de apps com cache em memória, do disco e desenhando do zero
+- **Duração dos quadros**: histograma (quantos quadros em cada faixa de tempo) e linha do tempo da abertura
+
+**Detectores**
+- **StrictMode**: registra trabalho pesado na thread principal
+- **Vigia da thread principal**: registra quando a tela trava por mais de 0,3 s e onde no código
+- **Teste de botões**: mostra o código de cada botão e o movimento dos analógicos e gatilhos
+
+**Relatórios** (todos com Compartilhar, Copiar e Salvar em arquivo)
+- **Relatório completo**
+- **Ambiente do aparelho**: tela, barras, recorte, navegação, escala de animações, economia de bateria,
+  temperatura, memória, controles conectados, launcher padrão
+- **Categorias**: cada app, a categoria e o motivo (qual regra decidiu)
+- **Cache de ícones**: tamanho em disco e memória, ícones mais lentos para desenhar
+- **Registro de eventos**, **Só problemas** e **Sessão anterior** (o registro da última vez que o launcher rodou)
+- **Último travamento**: erro salvo se o launcher fechar sozinho
 
 O CI também roda o lint (análise estática) a cada build; o relatório fica nos artefatos "logs".
 

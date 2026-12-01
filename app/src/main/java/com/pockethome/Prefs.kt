@@ -143,6 +143,10 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_STRICT, false)
         set(v) = sp.edit().putBoolean(KEY_STRICT, v).apply()
 
+    var watchdog: Boolean
+        get() = sp.getBoolean(KEY_WATCHDOG, false)
+        set(v) = sp.edit().putBoolean(KEY_WATCHDOG, v).apply()
+
     var animations: Boolean
         get() = sp.getBoolean(KEY_ANIM, true)
         set(v) = sp.edit().putBoolean(KEY_ANIM, v).apply()
@@ -304,6 +308,7 @@ class Prefs(context: Context) {
         private const val KEY_SHADOW = "icon_shadow"
         private const val KEY_HUD = "diag_hud"
         private const val KEY_STRICT = "diag_strict"
+        private const val KEY_WATCHDOG = "diag_watchdog"
         private const val KEY_FORCED_GAMES = "forced_games"
         private const val KEY_FORCED_APPS = "forced_apps"
         private const val KEY_TEXT_SIZE = "text_size"

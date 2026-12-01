@@ -115,11 +115,14 @@ object AppRepository {
                         fromDisk
                     } else {
                         Diag.iconRenders.incrementAndGet()
+                        val t0 = android.os.SystemClock.elapsedRealtime()
                         val plain = IconRenderer.render(ri.loadIcon(pm), iconPx, shape)
                         newColors[fileName] = IconRenderer.dominantColor(plain)
                         val sw = if (shadow) IconRenderer.addShadow(plain).also { plain.recycle() } else plain
                         runCatching { file.outputStream().use { sw.compress(Bitmap.CompressFormat.PNG, 100, it) } }
                             .onFailure { Diag.error("Ícones", "falha ao salvar $key", it) }
+                        val dt = android.os.SystemClock.elapsedRealtime() - t0
+                        if (dt >= 20) Diag.slowIcons[info.packageName] = dt
                         sw.copy(Bitmap.Config.HARDWARE, false)?.also { sw.recycle() } ?: sw
                     }
                     bitmapCache.keys.removeAll { it.startsWith("$key|") }

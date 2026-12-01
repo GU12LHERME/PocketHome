@@ -12,7 +12,10 @@ class PocketHomeApp : Application() {
         // Leituras de disco fora da thread principal.
         Thread {
             Diag.checkCrash(this)
-            if (Prefs(this).strictMode) android.os.Handler(mainLooper).post { Diag.applyStrictMode(true) }
+            Diag.rotateLog(this) // registro da última vez vira "sessão anterior"
+            val prefs = Prefs(this)
+            if (prefs.strictMode) android.os.Handler(mainLooper).post { Diag.applyStrictMode(true) }
+            if (prefs.watchdog) Diag.setWatchdog(true)
         }.start()
     }
 }

@@ -50,6 +50,8 @@ class MainActivity : Activity() {
     private lateinit var tabsScroll: android.widget.HorizontalScrollView
     private lateinit var hints: LinearLayout
     private lateinit var sheet: MenuSheet
+    private lateinit var keyTester: KeyTester
+    private var pendingReport: String? = null
 
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
@@ -73,6 +75,8 @@ class MainActivity : Activity() {
         sheet = MenuSheet(this, prefs)
 
         root = findViewById(R.id.root)
+        Diag.tActivity = android.os.SystemClock.elapsedRealtime() - Diag.appStart
+        keyTester = KeyTester(root as android.widget.FrameLayout) { diagnosticsMenu(focus = 8) }
         grid = findViewById(R.id.grid)
         wallpaper = findViewById(R.id.wallpaper)
         dim = findViewById(R.id.dim)
@@ -127,6 +131,17 @@ class MainActivity : Activity() {
 
         applyAppearance()
         loadWallpaper()
+        // Linha do tempo: primeiro quadro desenhado.
+        window.decorView.viewTreeObserver.addOnDrawListener(object : android.view.ViewTreeObserver.OnDrawListener {
+            var done = false
+            override fun onDraw() {
+                if (done) return
+                done = true
+                Diag.tFirstFrame = android.os.SystemClock.elapsedRealtime() - Diag.appStart
+                val l = this
+                main.post { runCatching { window.decorView.viewTreeObserver.removeOnDrawListener(l) } }
+            }
+        })
         // Aviso de travamento anterior (o arquivo é verificado fora da thread principal).
         main.postDelayed({
             if (Diag.hasCrash) toast("O launcher fechou inesperadamente antes. Veja em Menu → Diagnóstico")
@@ -148,7 +163,19 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         stopHud()
+        if (keyTester.active) keyTester.stop(reopen = false)
         super.onPause()
+    }
+
+    override fun onStop() {
+        // Guarda o registro para aparecer como "sessão anterior" se o launcher for reiniciado.
+        worker.execute { Diag.saveLog(this) }
+        super.onStop()
+    }
+
+    override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent): Boolean {
+        if (keyTester.active && keyTester.onMotion(ev)) return true
+        return super.dispatchGenericMotionEvent(ev)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -224,41 +251,123 @@ class MainActivity : Activity() {
         Diag.stopFrameMetrics(this)
     }
 
-    private fun diagnosticsMenu(focus: Int = 0) {
-        val rows = mutableListOf(
-            MenuSheet.Row("Painel de desempenho", value = if (prefs.showHud) "Ligado" else "Desligado", closeOnClick = false) { h ->
-                prefs.showHud = !prefs.showHud
-                if (prefs.showHud) startHud() else { stopHud(); hud.visibility = View.GONE }
-                h.setValue(if (prefs.showHud) "Ligado" else "Desligado")
-            },
-            MenuSheet.Row("Detector de problemas (StrictMode)", value = if (prefs.strictMode) "Ligado" else "Desligado", closeOnClick = false) { h ->
-                prefs.strictMode = !prefs.strictMode
-                Diag.applyStrictMode(prefs.strictMode)
-                h.setValue(if (prefs.strictMode) "Ligado" else "Desligado")
-            },
-            MenuSheet.Row("Teste de carregamento", submenu = true) { loadBenchmark() },
-            MenuSheet.Row("Registro de eventos", submenu = true) {
-                sheet.text("Registro de eventos", Diag.recent(200).joinToString("\n").ifEmpty { "(vazio)" },
-                    listOf(MenuSheet.Row("Voltar") { diagnosticsMenu(3) }))
-            },
-        )
-        if (Diag.hasCrash) rows += MenuSheet.Row("Último travamento", value = "ver", danger = true, submenu = true) {
-            onWorker({ Diag.lastCrash(this) ?: "(nenhum)" }) { crash -> sheet.text("Último travamento", crash, listOf(
-                MenuSheet.Row("Compartilhar") { share("Travamento PocketHome", crash) },
-                MenuSheet.Row("Apagar", danger = true) { Diag.clearCrash(this); diagnosticsMenu() },
-                MenuSheet.Row("Voltar") { diagnosticsMenu() },
-            )) }
+    private fun diagnosticsMenu(focus: Int = 1) {
+        val rows = mutableListOf<MenuSheet.Row>()
+        fun section(t: String) { rows += MenuSheet.Row(t, header = true) }
+        fun toggle(text: String, icon: Int, get: () -> Boolean, set: (Boolean) -> Unit) {
+            rows += MenuSheet.Row(text, value = onOff(get()), closeOnClick = false, icon = icon) { h ->
+                set(!get()); h.setValue(onOff(get()))
+            }
         }
-        rows += MenuSheet.Row("Limpar cache de ícones") {
+        fun textRow(text: String, icon: Int, title: String, build: () -> String) {
+            val index = rows.size
+            rows += MenuSheet.Row(text, submenu = true, icon = icon) {
+                onWorker(build) { content -> showText(title, content, index) }
+            }
+        }
+
+        section("Medições")
+        toggle("Painel de desempenho", R.drawable.ic_m_pulse, { prefs.showHud }) {
+            prefs.showHud = it
+            if (it) startHud() else { stopHud(); hud.visibility = View.GONE }
+        }
+        rows += MenuSheet.Row("Zerar medições", icon = R.drawable.ic_m_reset, closeOnClick = false) { h ->
+            Diag.resetStats(); h.setValue("zerado")
+        }
+        run {
+            val index = rows.size
+            rows += MenuSheet.Row("Teste de carregamento", submenu = true, icon = R.drawable.ic_m_refresh) { loadBenchmark(index) }
+        }
+        textRow("Duração dos quadros", R.drawable.ic_m_columns, "Duração dos quadros") {
+            "Quadros desde a última vez que as medições foram zeradas.\n" +
+                "Com tela de ${"%.0f".format(Diag.refreshRate(this))} Hz, cada quadro tem ${"%.1f".format(1000 / Diag.refreshRate(this))} ms.\n\n" +
+                Diag.histogram() + "\n\nOnde os travados gastaram tempo: " + Diag.jankBreakdown() +
+                "\n\nAbertura: " + Diag.timeline()
+        }
+
+        section("Detectores")
+        toggle("Detector de problemas (StrictMode)", R.drawable.ic_m_hint, { prefs.strictMode }) {
+            prefs.strictMode = it; Diag.applyStrictMode(it)
+        }
+        toggle("Vigia da thread principal", R.drawable.ic_m_recent, { prefs.watchdog }) {
+            prefs.watchdog = it; Diag.setWatchdog(it)
+        }
+        rows += MenuSheet.Row("Teste de botões", submenu = true, icon = R.drawable.ic_m_gamepad) {
+            keyTester.start()
+        }
+
+        section("Relatórios")
+        rows += MenuSheet.Row("Relatório completo", submenu = true, icon = R.drawable.ic_m_info) { showReport() }
+        textRow("Ambiente do aparelho", R.drawable.ic_m_android, "Ambiente do aparelho") { DiagReports.environment(this) }
+        textRow("Categorias (por que cada app caiu onde)", R.drawable.ic_m_category, "Categorias") {
+            DiagReports.categories(this, allApps, prefs)
+        }
+        textRow("Cache de ícones", R.drawable.ic_m_grid, "Cache de ícones") { DiagReports.cache(this, allApps) }
+        textRow("Registro de eventos", R.drawable.ic_m_sort, "Registro de eventos") {
+            Diag.recent(250).joinToString("\n").ifEmpty { "(vazio)" }
+        }
+        textRow("Só problemas (erros, travadas)", R.drawable.ic_m_delete, "Só problemas") {
+            Diag.problems().joinToString("\n").ifEmpty { "Nenhum problema registrado nesta sessão. 👍" }
+        }
+        textRow("Sessão anterior", R.drawable.ic_m_recent, "Registro da sessão anterior") {
+            Diag.previousLog(this) ?: "(nenhum registro anterior)"
+        }
+        if (Diag.hasCrash) {
+            val index = rows.size
+            rows += MenuSheet.Row("Último travamento", value = "ver", danger = true, submenu = true, icon = R.drawable.ic_m_delete) {
+                onWorker({ Diag.lastCrash(this) ?: "(nenhum)" }) { crash ->
+                    sheet.text("Último travamento", crash, listOf(
+                        MenuSheet.Row("Compartilhar") { share("Travamento PocketHome", crash) },
+                        MenuSheet.Row("Salvar em arquivo") { saveToFile("pockethome-travamento", crash) },
+                        MenuSheet.Row("Apagar", danger = true) { Diag.clearCrash(this); diagnosticsMenu() },
+                        MenuSheet.Row("Voltar") { diagnosticsMenu(index) },
+                    ))
+                }
+            }
+        }
+
+        section("Ferramentas")
+        rows += MenuSheet.Row("Limpar cache de ícones", icon = R.drawable.ic_m_delete) {
             AppRepository.clearAll(this); Diag.log("Diag", "cache de ícones limpo"); loadApps()
             toast("Cache limpo, recarregando ícones")
         }
-        rows += MenuSheet.Row("Gerar relatório completo") { showReport() }
         sheet.show("Diagnóstico", rows, focus = focus, subtitle = "Ferramentas para achar bugs e lentidão")
     }
 
+    /** Texto de um relatório com Compartilhar / Copiar / Salvar / Voltar. */
+    private fun showText(title: String, content: String, backIndex: Int) {
+        sheet.text(title, content, listOf(
+            MenuSheet.Row("Compartilhar") { share("$title — PocketHome", content) },
+            MenuSheet.Row("Copiar") { copy(title, content) },
+            MenuSheet.Row("Salvar em arquivo") { saveToFile("pockethome-" + title.lowercase().replace(Regex("[^a-z0-9]+"), "-"), content) },
+            MenuSheet.Row("Voltar") { diagnosticsMenu(backIndex) },
+        ))
+    }
+
+    private fun copy(label: String, text: String) {
+        val cm = getSystemService(android.content.ClipboardManager::class.java)
+        cm.setPrimaryClip(android.content.ClipData.newPlainText(label, text))
+        toast("Copiado")
+    }
+
+    /** Salva um texto em arquivo (o usuário escolhe a pasta, ex.: Downloads). */
+    private fun saveToFile(baseName: String, text: String) {
+        pendingReport = text
+        val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_TITLE, "$baseName-$stamp.txt")
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQ_SAVE_REPORT)
+        } catch (e: Exception) {
+            toast(getString(R.string.no_picker))
+        }
+    }
+
     /** Mede: lista de apps, leitura dos ícones do disco, e desenho do zero. */
-    private fun loadBenchmark() {
+    private fun loadBenchmark(backIndex: Int = 1) {
         toast("Medindo… pode levar alguns segundos")
         val px = iconPx()
         worker.execute {
@@ -284,7 +393,8 @@ class MainActivity : Activity() {
                 refreshGrid()
                 sheet.text("Teste de carregamento", text, listOf(
                     MenuSheet.Row("Compartilhar") { share("Teste PocketHome", text) },
-                    MenuSheet.Row("Voltar") { diagnosticsMenu(2) },
+                    MenuSheet.Row("Copiar") { copy("Teste PocketHome", text) },
+                    MenuSheet.Row("Voltar") { diagnosticsMenu(backIndex) },
                 ))
             }
         }
@@ -302,7 +412,7 @@ class MainActivity : Activity() {
             "Categorias" to Category.entries.joinToString { "${it.label} ${tabCounts[it.name] ?: 0}" },
             "Ocultos" to prefs.hidden.size.toString(),
             "Papel de parede" to if (wallpaper.visibility == View.VISIBLE) "sim" else "não",
-            "Painel / StrictMode ligados" to "${prefs.showHud} / ${prefs.strictMode} (deixam o app um pouco mais lento)",
+            "Painel / StrictMode / Vigia ligados" to "${prefs.showHud} / ${prefs.strictMode} / ${prefs.watchdog} (deixam o app um pouco mais lento)",
         )
         onWorker({ Diag.report(this, prefs, extra) }) { report -> showReportText(report) }
     }
@@ -310,12 +420,9 @@ class MainActivity : Activity() {
     private fun showReportText(report: String) {
         sheet.text("Relatório", report, listOf(
             MenuSheet.Row("Compartilhar") { share("Relatório PocketHome", report) },
-            MenuSheet.Row("Copiar") {
-                val cm = getSystemService(android.content.ClipboardManager::class.java)
-                cm.setPrimaryClip(android.content.ClipData.newPlainText("Relatório PocketHome", report))
-                toast("Relatório copiado")
-            },
-            MenuSheet.Row("Voltar") { diagnosticsMenu() },
+            MenuSheet.Row("Copiar") { copy("Relatório PocketHome", report) },
+            MenuSheet.Row("Salvar em arquivo") { saveToFile("pockethome-relatorio", report) },
+            MenuSheet.Row("Voltar") { diagnosticsMenu(10) },
         ), subtitle = "Compartilhe ou cole na conversa para análise")
     }
 
@@ -763,6 +870,7 @@ class MainActivity : Activity() {
     // ================================================================ Controles
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (keyTester.active) return keyTester.onKey(event)
         val confirm = if (prefs.confirmWithB) KeyEvent.KEYCODE_BUTTON_B else KeyEvent.KEYCODE_BUTTON_A
         val cancel = if (prefs.confirmWithB) KeyEvent.KEYCODE_BUTTON_A else KeyEvent.KEYCODE_BUTTON_B
         val handled = when (event.keyCode) {
@@ -831,6 +939,7 @@ class MainActivity : Activity() {
                 adapter.placeholders = 0
                 loadedIconPx = px
                 adapter.renderPx = px
+                if (Diag.tAppsLoaded == 0L) Diag.tAppsLoaded = android.os.SystemClock.elapsedRealtime() - Diag.appStart
                 allApps = apps
                 refreshGrid()
                 if (reloadPending) { reloadPending = false; loadApps() }
@@ -851,6 +960,7 @@ class MainActivity : Activity() {
         if (!Diag.startupLogged && visible.isNotEmpty()) {
             Diag.startupLogged = true
             val sinceStart = android.os.SystemClock.elapsedRealtime() - Diag.appStart
+            Diag.tIconsShown = sinceStart
             grid.post { Diag.log("Abertura", "ícones na tela ${sinceStart} ms após iniciar o app") }
         }
         if (visible.isNotEmpty()) select(adapter.indexOf(keep).takeIf { it >= 0 } ?: 0)
@@ -1159,6 +1269,16 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_SAVE_REPORT) {
+            val text = pendingReport; pendingReport = null
+            val uri = data?.data
+            if (resultCode == RESULT_OK && uri != null && text != null) worker.execute {
+                val ok = runCatching { contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) } != null }
+                    .getOrDefault(false)
+                main.post { toast(if (ok) "Relatório salvo" else "Não foi possível salvar") }
+            }
+            return
+        }
         if (requestCode != REQ_WALLPAPER || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         releaseWallpaperPermission()
@@ -1250,5 +1370,6 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQ_WALLPAPER = 1001
+        private const val REQ_SAVE_REPORT = 1002
     }
 }
