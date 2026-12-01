@@ -968,7 +968,7 @@ class MainActivity : Activity() {
             prefs.iconShape = it; loadApps()
         }
         choiceRow("Escurecer papel de parede", R.drawable.ic_m_dim, Prefs.Dim.entries, prefs.dim, { it.label }) { prefs.dim = it }
-        toggleRow("Sombra nos ícones", R.drawable.ic_m_shape, { prefs.iconShadow }) { prefs.iconShadow = it; loadApps() }
+        toggleRow("Sombra nos ícones", R.drawable.ic_m_shadow, { prefs.iconShadow }) { prefs.iconShadow = it; loadApps() }
         toggleRow("Animações", R.drawable.ic_m_anim, { prefs.animations }) { prefs.animations = it }
 
         section("Grade")
