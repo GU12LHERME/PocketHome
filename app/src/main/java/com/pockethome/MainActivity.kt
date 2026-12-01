@@ -83,6 +83,7 @@ class MainActivity : Activity() {
         empty = findViewById(R.id.empty)
         tabs = findViewById(R.id.tabs)
         tabsScroll = findViewById(R.id.tabs_scroll)
+        tabsScroll.isFocusable = false
         hud = findViewById(R.id.hud)
         ambient = findViewById(R.id.ambient)
         continueRow = findViewById(R.id.continue_row)
@@ -562,8 +563,10 @@ class MainActivity : Activity() {
             // tamanho em todas as abas (antes mudava ao entrar/sair da aba Todos).
             val height = height + if (continueRow.visibility == View.VISIBLE)
                 (continueRow.height.takeIf { it > 0 } ?: dp(60f).toInt()) else 0
-            val labelSpace = if (prefs.showLabels) dp(prefs.textSize.sp + 22f).toInt() else dp(18f).toInt()
-            val fit = height / 3 - labelSpace - dp(prefs.spacing.dp.toFloat()).toInt()
+            // Altura de uma célula ≈ ícone × k (sombra + aumento na seleção) + recuos + nome.
+            val k = if (prefs.iconShadow) 1.32f else 1.12f
+            val textPx = if (prefs.showLabels) dp(prefs.textSize.sp * 1.35f + 5f).toInt() else 0
+            val fit = ((height / 3 - dp(prefs.spacing.dp.toFloat()).toInt() - dp(18f).toInt() - textPx) / k).toInt()
             val mediumPx = dp(Prefs.IconSize.MEDIUM.dp.toFloat())
             if (fit > 0 && fit < mediumPx) px = minOf(px, (iconPx * fit / mediumPx).toInt())
         }
@@ -587,14 +590,14 @@ class MainActivity : Activity() {
     private fun selectorDrawable(accent: Int): StateListDrawable {
         fun tint(a: Int) = Color.argb(a, Color.red(accent), Color.green(accent), Color.blue(accent))
         fun card(fill: Int, glow: Int): android.graphics.drawable.LayerDrawable {
-            val outer = GradientDrawable().apply { cornerRadius = dp(24f); setColor(tint(glow)) }
+            val outer = GradientDrawable().apply { cornerRadius = dp(22f); setColor(tint(glow)) }
             val inner = GradientDrawable().apply {
-                cornerRadius = dp(20f)
+                cornerRadius = dp(19f)
                 setColor(tint(fill))
-                setStroke(dp(1.5f).toInt(), tint(0xCC))
+                setStroke(dp(2f).toInt(), tint(0xB3))
             }
             return android.graphics.drawable.LayerDrawable(arrayOf(outer, inner)).apply {
-                val i = dp(3f).toInt()
+                val i = dp(2.5f).toInt()
                 setLayerInset(1, i, i, i, i)
             }
         }
@@ -871,13 +874,22 @@ class MainActivity : Activity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (keyTester.active) return keyTester.onKey(event)
+        // O foco do controle fica só na grade e na fileira Continuar. Se algo mais pegou o foco
+        // (ex.: a barra de abas), devolve para a grade em vez de agir sobre o app selecionado.
+        val stray = currentFocus
+        if (stray != null && stray !== grid && stray.tag !is AppEntry) {
+            // Esse aperto só traz o foco de volta; não abre nada.
+            if (event.action == KeyEvent.ACTION_DOWN) grid.requestFocus()
+            return true
+        }
         val confirm = if (prefs.confirmWithB) KeyEvent.KEYCODE_BUTTON_B else KeyEvent.KEYCODE_BUTTON_A
         val cancel = if (prefs.confirmWithB) KeyEvent.KEYCODE_BUTTON_A else KeyEvent.KEYCODE_BUTTON_B
         val handled = when (event.keyCode) {
             confirm -> { onPress(event) {
-                val f = currentFocus
+                val focus = currentFocus
                 when {
-                    f?.tag is AppEntry -> launchApp(f.tag as AppEntry, f)
+                    focus?.tag is AppEntry -> launchApp(focus.tag as AppEntry, focus)
+                    focus !== grid -> grid.requestFocus()
                     // Depois de usar o toque nada fica selecionado: o 1º aperto só seleciona.
                     grid.selectedItemPosition < 0 -> { grid.requestFocusFromTouch(); select(0) }
                     else -> launch(grid.selectedItemPosition)
@@ -886,8 +898,11 @@ class MainActivity : Activity() {
             cancel -> true // já estamos no início
             KeyEvent.KEYCODE_BUTTON_X,
             KeyEvent.KEYCODE_BUTTON_Y -> { onPress(event) {
-                val f = currentFocus
-                if (f?.tag is AppEntry) appMenuFor(f.tag as AppEntry, f) else appMenu(grid.selectedItemPosition)
+                val focus = currentFocus
+                when {
+                    focus?.tag is AppEntry -> appMenuFor(focus.tag as AppEntry, focus)
+                    focus === grid -> appMenu(grid.selectedItemPosition)
+                }
             }; true }
             KeyEvent.KEYCODE_BUTTON_START,
             KeyEvent.KEYCODE_MENU -> { onPress(event) { launcherMenu() }; true }

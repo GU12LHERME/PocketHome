@@ -295,6 +295,22 @@ class AppAdapter(context: Context) : BaseAdapter() {
         var boundLabel: String? = null
     }
 
+    /**
+     * Espaço interno da célula para tudo caber dentro do cartão de seleção: a sombra e o
+     * aumento do ícone selecionado "vazam" para fora do ícone; o recuo de cima e a distância
+     * até o nome descontam esse vazamento (antes o ícone e o nome atravessavam a borda).
+     */
+    private fun fitInsideCard(view: View, h: Holder, viewPx: Int) {
+        val shadow = (viewPx - iconPx) / 2
+        val grow = (iconPx * (SELECTED_SCALE - 1f) / 2f).toInt()
+        val overflow = shadow + grow
+        val d = density
+        view.setPadding((6 * d).toInt(), overflow + (8 * d).toInt(), (6 * d).toInt(), (10 * d).toInt())
+        h.label.layoutParams = (h.label.layoutParams as ViewGroup.MarginLayoutParams).apply {
+            topMargin = overflow + (iconPx * 0.04f).toInt() + (5 * d).toInt()
+        }
+    }
+
     override fun getView(pos: Int, convertView: View?, parent: ViewGroup): View {
         val view = convertView ?: inflater.inflate(R.layout.item_app, parent, false).also {
             it.tag = Holder(it)
@@ -308,6 +324,7 @@ class AppAdapter(context: Context) : BaseAdapter() {
                 h.icon.layoutParams = (h.icon.layoutParams as android.widget.FrameLayout.LayoutParams).apply {
                     width = iconPx; height = iconPx; setMargins(0, 0, 0, 0)
                 }
+                fitInsideCard(view, h, iconPx)
                 h.boundIconPx = iconPx
             }
             h.icon.setImageResource(R.drawable.placeholder_icon)
@@ -328,6 +345,7 @@ class AppAdapter(context: Context) : BaseAdapter() {
             h.icon.layoutParams = (h.icon.layoutParams as android.widget.FrameLayout.LayoutParams).apply {
                 width = viewPx; height = viewPx; setMargins(m, m, m, m)
             }
+            fitInsideCard(view, h, viewPx)
             h.boundIconPx = viewPx
         }
         if (h.boundTextSp != textSizeSp) {
@@ -374,6 +392,6 @@ class AppAdapter(context: Context) : BaseAdapter() {
     }
 
     companion object {
-        const val SELECTED_SCALE = 1.1f
+        const val SELECTED_SCALE = 1.08f
     }
 }
