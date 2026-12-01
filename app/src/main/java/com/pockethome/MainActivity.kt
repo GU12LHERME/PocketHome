@@ -196,12 +196,15 @@ class MainActivity : Activity() {
      * fora das barras pelo recuo (fitsSystemWindows) do layout.
      */
     internal fun enableEdgeToEdge() {
+        // Necessário até o Android 14 (no 15+ já é o padrão, por isso o aviso de "obsoleto").
+        @Suppress("DEPRECATION")
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         @Suppress("DEPRECATION")
         window.statusBarColor = Color.TRANSPARENT
         @Suppress("DEPRECATION")
         window.navigationBarColor = Color.TRANSPARENT
         window.isNavigationBarContrastEnforced = false
+        @Suppress("DEPRECATION")
         window.isStatusBarContrastEnforced = false
     }
 

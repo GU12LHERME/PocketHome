@@ -17,17 +17,20 @@ Launcher simples em grade para o **Retroid Pocket 6**, feito para ser usado só 
 | START (ou tocar na engrenagem) | Menu: personalizar, papel de parede, apps ocultos, configurações |
 | SELECT (ou segurar a engrenagem) | Personalizar |
 | L1 / R1 (ou deslizar o dedo para o lado) | Trocar de aba (categorias) |
+| Direcional ↑ na primeira linha | Vai para a barra de abas (←/→ trocam, A ou ↓ voltam) |
 | L2 / R2 | Pular uma tela de ícones |
 
 ## Personalização
 
-Tudo pelo controle, em START → Personalizar (ou SELECT):
+Tudo pelo controle, em START → Personalizar (ou SELECT). Os menus são cartões em grade, nas cores do tema:
+
+- **Temas prontos**: Padrão, AMOLED, Meia-noite, Oceano, Floresta, Vinho, Pôr do sol, Café, Retrô, Neon, Ardósia e Carmim
 
 - Formato dos ícones: original, quadrado arredondado, squircle ou círculo; sombra nos ícones
 - Fundo dinâmico: brilho na cor do app selecionado ou do papel de parede
 - Fileira "Continuar" com os últimos apps abertos (aba Todos)
 - Tamanho dos ícones (pequeno a enorme)
-- Cor de destaque e fundo (inclui preto AMOLED)
+- 12 cores de destaque e 11 fundos (inclui preto AMOLED), com prévia
 - Papel de parede próprio e quanto escurecer
 - Ordem dos apps: alfabética, mais usados ou recentes
 - Grade: colunas em pé e deitado (ou automático), espaço entre linhas, tamanho dos nomes
