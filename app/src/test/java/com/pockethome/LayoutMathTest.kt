@@ -15,14 +15,11 @@ class LayoutMathTest {
     private val landscapeW = 1920 - 2 * (8 * d).toInt()
     private val landscapeH = 760
 
-    private fun grid(
-        portrait: Boolean, size: Prefs.IconSize = Prefs.IconSize.MEDIUM, cols: Int = 0,
-        shadow: Boolean = true, labels: Boolean = true,
-    ) = LayoutMath.gridSpec(
-        width = if (portrait) 1080 else landscapeW, height = if (portrait) 1500 else landscapeH,
-        portrait = portrait, chosenCols = cols, iconPx = icon(size), density = d,
-        shadow = shadow, labelSp = if (labels) 13f else null,
-    )
+    private fun grid(portrait: Boolean, size: Prefs.IconSize = Prefs.IconSize.MEDIUM, cols: Int = 0) =
+        LayoutMath.gridSpec(
+            width = if (portrait) 1080 else landscapeW, height = if (portrait) 1500 else landscapeH,
+            portrait = portrait, chosenCols = cols, iconPx = icon(size), density = d,
+        )
 
     @Test fun automaticColumnsFillWidth() {
         val p = grid(portrait = true)

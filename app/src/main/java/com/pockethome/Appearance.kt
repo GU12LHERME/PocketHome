@@ -86,8 +86,7 @@ internal fun MainActivity.applyGridSpec(width: Int, height: Int, portrait: Boole
     val spec = LayoutMath.gridSpec(
         width = width, height = if (height > 0) fullHeight else 0, portrait = portrait,
         chosenCols = if (portrait) prefs.columnsPortrait else prefs.columnsLandscape,
-        iconPx = iconPx(), density = resources.displayMetrics.density, shadow = prefs.iconShadow,
-        labelSp = if (prefs.showLabels) prefs.textSize.sp else null,
+        iconPx = iconPx(), density = resources.displayMetrics.density,
     )
     val cols = spec.cols; val cell = spec.cell; val px = spec.iconPx
     Diag.layoutPasses++

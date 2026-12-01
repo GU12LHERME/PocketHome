@@ -13,11 +13,12 @@ object LayoutMath {
      * @param chosenCols colunas escolhidas pelo usuário (0 = automático)
      * @param iconPx tamanho do ícone escolhido (Pequeno/Médio/Grande/Enorme), em px
      * @param height altura útil da grade (deitado), como se a fileira Continuar não existisse
-     * @param labelSp tamanho dos nomes em sp, ou null se os nomes estão escondidos
+     *
+     * Sombra, nomes e tamanho dos nomes NÃO entram na conta: ligar/desligar essas opções não
+     * muda o tamanho dos ícones (a conta supõe sempre o caso mais alto: com sombra e nomes médios).
      */
     fun gridSpec(
-        width: Int, height: Int, portrait: Boolean, chosenCols: Int, iconPx: Int,
-        density: Float, shadow: Boolean, labelSp: Float?,
+        width: Int, height: Int, portrait: Boolean, chosenCols: Int, iconPx: Int, density: Float,
     ): GridSpec {
         fun dp(v: Float) = v * density
         val minCell = iconPx + dp(20f).toInt()
@@ -29,8 +30,8 @@ object LayoutMath {
         // no tamanho Médio. É uma escala, não um teto: Pequeno/Grande/Enorme continuam diferentes.
         if (!portrait && height > 0) {
             // Altura de uma célula ≈ ícone × k (sombra + aumento na seleção) + recuos + nome.
-            val k = if (shadow) 1.32f else 1.12f
-            val textPx = if (labelSp != null) dp(labelSp * 1.35f + 5f).toInt() else 0
+            val k = 1.32f
+            val textPx = dp(Prefs.TextSize.MEDIUM.sp * 1.35f + 5f).toInt()
             // O espaço entre linhas NÃO entra aqui: ele afasta as fileiras, não encolhe os ícones.
             val fit = (((height / 2.75f).toInt() - dp(18f).toInt() - textPx) / k).toInt()
             val mediumPx = dp(Prefs.IconSize.MEDIUM.dp.toFloat())
