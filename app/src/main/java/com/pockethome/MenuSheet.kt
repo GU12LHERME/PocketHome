@@ -655,8 +655,10 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         if (event.action != KeyEvent.ACTION_UP || !pressedHere.remove(keyCode)) return true
         when (keyCode) {
             confirm -> (d as? Dialog)?.currentFocus?.performClick()
-            // Voltar: menu anterior na mesma janela; sem menu anterior, fecha (ver SheetDialog).
-            else -> d.cancel()
+            // B: menu anterior na mesma janela; sem menu anterior, fecha (ver SheetDialog).
+            back -> d.cancel()
+            // START/SELECT: fecham o menu inteiro (abrem e fecham, como um botão de liga/desliga).
+            else -> dismiss()
         }
         return true
     }

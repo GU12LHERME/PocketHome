@@ -145,11 +145,6 @@ class MainActivity : Activity() {
             override fun onNothingSelected(parent: AdapterView<*>?) = highlight(-1)
         }
 
-        // Botão Voltar não faz nada na tela inicial (Android 13+ usa este callback).
-        if (Build.VERSION.SDK_INT >= 33) {
-            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) {}
-        }
-
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
             addAction(Intent.ACTION_PACKAGE_REMOVED)
@@ -178,7 +173,6 @@ class MainActivity : Activity() {
         main.postDelayed({
             if (Diag.hasCrash) toast(getString(R.string.crashed_before))
         }, 1500)
-        // Primeira abertura: guia de controles.
     }
 
     override fun onResume() {
@@ -283,7 +277,7 @@ class MainActivity : Activity() {
 
     private fun registerBack() {
         if (Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(
-            android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { onLauncherBack() }
+            OnBackInvokedDispatcher.PRIORITY_DEFAULT) { onLauncherBack() }
     }
 
     @android.annotation.SuppressLint("GestureBackNavigation") // só Android 10–12; 13+ usa registerBack()
@@ -329,7 +323,8 @@ class MainActivity : Activity() {
                 Diag.log("Apps", "desinstalado: $pkg (dados apagados)")
             }
             dirty = true
-            if (hasWindowFocus()) loadApps()
+            // Com o launcher na tela (mesmo com um menu aberto, que tira o foco da janela).
+            if (lifecycleResumed) loadApps()
         }
     }
 

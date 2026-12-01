@@ -22,22 +22,25 @@ Launcher simples em grade para o **Retroid Pocket 6**, feito para ser usado só 
 
 ## Personalização
 
-Tudo pelo controle, em START → Personalizar (ou SELECT). Os menus são cartões em grade, nas cores do tema:
+Tudo pelo controle, em START → Personalizar (ou SELECT). Os menus são cartões em grade, nas cores
+do tema, separados em grupos:
 
-- **Temas prontos**: Padrão, AMOLED, Meia-noite, Oceano, Floresta, Vinho, Pôr do sol, Café, Retrô, Neon, Ardósia e Carmim
+- **Tema e cores**: 12 temas prontos (Padrão, AMOLED, Meia-noite, Oceano, Floresta, Vinho, Pôr do sol,
+  Café, Retrô, Neon, Ardósia, Carmim), 12 cores de destaque, 11 cores de fundo e brilho no fundo
+  (na cor do app selecionado ou do papel de parede)
+- **Ondas e papel de parede**: ondas estilo XMB (PS3/PSP) com cor, velocidade, intensidade e
+  30 ou 60 fps, sempre no ritmo da tela e pausadas fora da tela ou na economia de bateria;
+  papel de parede próprio e quanto escurecer
+- **Ícones**: 9 tamanhos (Mínimo a Gigante), formato (original, quadrado arredondado, squircle,
+  círculo), sombra, destaque do selecionado (cartão, contorno ou só aumentar), aumentar o
+  selecionado, nomes (sempre, só no selecionado ou nunca) e tamanho dos nomes
+- **Grade**: colunas em pé (2–8) e deitado (4–14) ou automático, espaço entre linhas
+- **Abas e ordem**: abas visíveis, ordem dos apps (alfabética, mais usados, recentes), fileira Continuar
+- **Controles e tela**: dicas dos botões, tela cheia, animações
+- **Por app** (X): fixar no início, renomear, ocultar e escolher a categoria
 
-- Formato dos ícones: original, quadrado arredondado, squircle ou círculo; sombra nos ícones
-- Fundo animado com ondas estilo XMB (PS3/PSP), 30 fps (ou 60 fps, mais suave), sempre no ritmo da tela; pausa fora da tela e na economia de bateria
-- Brilho no fundo: na cor do app selecionado ou do papel de parede
-- Fileira "Continuar" com os últimos apps abertos (aba Todos)
-- Tamanho dos ícones (pequeno a enorme)
-- 12 cores de destaque e 11 fundos (inclui preto AMOLED), com prévia
-- Papel de parede próprio e quanto escurecer
-- Ordem dos apps: alfabética, mais usados ou recentes
-- Grade: colunas em pé e deitado (ou automático), espaço entre linhas, tamanho dos nomes
-- Mostrar/ocultar nomes e dicas dos botões
-- Animações liga/desliga
-- Por app: fixar no início, renomear, ocultar e escolher a categoria
+Cada ícone ocupa um espaço de tamanho fixo: só **Tamanho dos ícones** e **Colunas** mudam o tamanho;
+as outras opções não mexem na grade.
 
 ## Abas e categorias
 

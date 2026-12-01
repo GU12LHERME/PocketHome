@@ -56,12 +56,12 @@ internal fun MainActivity.tabsDialog(index: Int) {
             MenuSheet.Row(tabLabel(id), value = (tabCounts[id] ?: 0).toString(), checked = id !in hidden, closeOnClick = false) { h ->
                 if (id in hidden) hidden -= id else hidden += id
                 h.setChecked(id !in hidden)
+                // Vale na hora: sair com B não perde a mudança.
+                prefs.hiddenTabs = hidden; refreshGrid()
             }
         },
         subtitle = "Abas sem apps não aparecem. \"Todos\" sempre aparece.",
-        footer = MenuSheet.Row(getString(R.string.done)) {
-            prefs.hiddenTabs = hidden; refreshGrid(); sheet.back()
-        },
+        footer = MenuSheet.Row(getString(R.string.done)) { sheet.back() },
     )
 }
 
@@ -86,14 +86,13 @@ internal fun MainActivity.hiddenAppsDialog() {
             MenuSheet.Row(app.label, checked = key in hidden, closeOnClick = false) { h ->
                 if (key in hidden) hidden -= key else hidden += key
                 h.setChecked(key in hidden)
+                // Vale na hora (sair com B não perde a mudança). Um app fixado que for ocultado
+                // continua fixado: ao reexibir, volta para Favoritos.
+                prefs.hidden = hidden; refreshGrid()
             }
         },
         subtitle = getString(R.string.hidden_title),
-        footer = MenuSheet.Row(getString(R.string.done)) {
-            prefs.hidden = hidden
-            prefs.pinned = prefs.pinned.filter { it !in hidden }
-            loadApps()
-        },
+        footer = MenuSheet.Row(getString(R.string.done)) { sheet.back() },
     )
 }
 
@@ -388,10 +387,7 @@ internal fun <T> MainActivity.choose(
     )
 }
 
-/**
- * Guia de controles: aparece sozinho na primeira abertura e fica no menu principal.
- * Mostra como usar o launcher pelo controle e pelo toque.
- */
+/** Guia de controles (Menu → Guia de controles): como usar o launcher pelo controle e pelo toque. */
 internal fun MainActivity.showGuide() {
     val c = "A"
     val tips = listOf(

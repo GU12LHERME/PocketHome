@@ -50,12 +50,25 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
+          HAS_KEY: ${{ secrets.LAUNCHER_KEYSTORE_BASE64 != '' && '1' || '' }}
         run: |
           VERSION=$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
           cp dist/PocketHome-*.apk dist/PocketHome.apk
+          # Notas: a mensagem do commit (o que mudou) + aviso sobre a assinatura.
+          {
+            git log -1 --format=%B | grep -v -e '^Co-Authored-By:' -e '^Claude-Session:'
+            echo
+            if [ -n "$HAS_KEY" ]; then
+              echo "Assinatura fixa: instale por cima da versão anterior (configurações são mantidas)."
+            else
+              echo "⚠️ Assinatura temporária (chave de release não configurada): desinstale a versão anterior antes de instalar."
+            fi
+            echo
+            echo "Link sempre da versão mais nova: https://github.com/${{ github.repository }}/releases/latest/download/PocketHome.apk"
+          } > notas.md
           gh release create "v$VERSION-${{ github.run_number }}" dist/PocketHome.apk \
             --title "PocketHome $VERSION (build ${{ github.run_number }})" \
-            --notes "Build automático de ${{ github.sha }}. Link sempre da versão mais nova: https://github.com/${{ github.repository }}/releases/latest/download/PocketHome.apk" \
+            --notes-file notas.md \
             --latest
       - name: Resumo da análise (lint e avisos do compilador)
         if: always()

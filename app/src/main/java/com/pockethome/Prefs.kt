@@ -265,9 +265,9 @@ class Prefs(context: Context) {
         pinned = if (key in pinned) pinned - key else pinned + key
     }
 
+    /** Oculta o app. Se estava fixado, continua: ao reexibir, volta para Favoritos. */
     fun hide(c: ComponentName) {
         hidden = hidden + c.flattenToString()
-        pinned = pinned - c.flattenToString()
     }
 
     /** Categoria escolhida pelo usuário para um app (null = automática). */
