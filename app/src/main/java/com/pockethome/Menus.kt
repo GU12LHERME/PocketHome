@@ -102,6 +102,8 @@ internal fun MainActivity.launcherMenu() {
     val hiddenCount = prefs.hidden.size
     val rows = buildList {
         add(MenuSheet.Row(getString(R.string.customize), submenu = true, icon = R.drawable.ic_m_tune) { customizeMenu() })
+        add(MenuSheet.Row("Restaurar padrão", danger = true, submenu = true, icon = R.drawable.ic_m_reset) { resetDialog() })
+        add(MenuSheet.Row("Guia de controles", submenu = true, icon = R.drawable.ic_m_gamepad) { showGuide(firstRun = false) })
         add(MenuSheet.Row(getString(R.string.choose_wallpaper), icon = R.drawable.ic_m_image) { pickWallpaper() })
         if (prefs.wallpaperUri != null) add(MenuSheet.Row(getString(R.string.remove_wallpaper), icon = R.drawable.ic_m_image) { removeWallpaper() })
         add(MenuSheet.Row(getString(R.string.hidden_apps), value = hiddenCount.takeIf { it > 0 }?.toString(), submenu = true,
@@ -127,8 +129,8 @@ internal fun MainActivity.customizeMenu(focus: Int = 1) {
     val rows = mutableListOf<MenuSheet.Row>()
     fun section(title: String) { rows += MenuSheet.Row(title, header = true) }
     fun toggleRow(text: String, icon: Int, get: () -> Boolean, set: (Boolean) -> Unit) {
-        rows += MenuSheet.Row(text, value = onOff(get()), closeOnClick = false, icon = icon) { h ->
-            set(!get()); applyAppearance(); h.setValue(onOff(get()))
+        rows += MenuSheet.Row(text, toggle = get(), closeOnClick = false, icon = icon) { h ->
+            set(!get()); applyAppearance(); h.setToggle(get())
         }
     }
     fun <T> choiceRow(
@@ -159,6 +161,7 @@ internal fun MainActivity.customizeMenu(focus: Int = 1) {
     }
     choiceRow("Escurecer papel de parede", R.drawable.ic_m_dim, Prefs.Dim.entries, prefs.dim, { it.label }) { prefs.dim = it }
     toggleRow("Fundo animado (ondas)", R.drawable.ic_m_waves, { prefs.waves }) { prefs.waves = it }
+    choiceRow("Cor das ondas", R.drawable.ic_m_waves, Prefs.WaveColor.entries, prefs.waveColor, { it.label }) { prefs.waveColor = it }
     toggleRow("Sombra nos ícones", R.drawable.ic_m_shadow, { prefs.iconShadow }) { prefs.iconShadow = it; loadApps() }
     toggleRow("Animações", R.drawable.ic_m_anim, { prefs.animations }) { prefs.animations = it }
 
@@ -186,10 +189,6 @@ internal fun MainActivity.customizeMenu(focus: Int = 1) {
     toggleRow("Dicas dos botões (tela deitada)", R.drawable.ic_m_hint, { prefs.showHints }) { prefs.showHints = it }
     toggleRow("Tela cheia", R.drawable.ic_m_fullscreen, { prefs.fullscreen }) { prefs.fullscreen = it; applyFullscreen() }
 
-    rows += MenuSheet.Row("", header = true)
-    rows += MenuSheet.Row("Restaurar padrão", danger = true, submenu = true, icon = R.drawable.ic_m_reset) {
-        resetDialog(rows.size - 1)
-    }
     sheet.show(getString(R.string.customize), rows, focus = focus, grid = true)
 }
 
@@ -213,31 +212,31 @@ internal fun MainActivity.themesDialog(index: Int) {
 }
 
 /** Restaurar: só a aparência, ou tudo como recém-instalado (com confirmação). */
-internal fun MainActivity.resetDialog(index: Int) {
+internal fun MainActivity.resetDialog() {
     sheet.show(
         "Restaurar padrão",
         listOf(
             MenuSheet.Row("Restaurar a aparência", icon = R.drawable.ic_m_palette) {
-                resetAppearanceNow(); toast("Aparência restaurada"); customizeMenu(index)
+                resetAppearanceNow(); toast("Aparência restaurada"); launcherMenu()
             },
             MenuSheet.Row("Restaurar tudo", danger = true, submenu = true, icon = R.drawable.ic_m_delete) {
                 sheet.show(
                     "Apagar tudo?",
                     listOf(
                         MenuSheet.Row("Apagar tudo", danger = true, icon = R.drawable.ic_m_delete) { resetEverythingNow() },
-                        MenuSheet.Row("Cancelar") { resetDialog(index) },
+                        MenuSheet.Row("Cancelar") { resetDialog() },
                     ),
                     focus = 1,
                     subtitle = "Volta o PocketHome ao estado de recém-instalado: apaga fixados, ocultos, nomes, " +
                         "categorias escolhidas, histórico de uso, papel de parede e todas as configurações. Não dá para desfazer.",
-                    onCancel = { resetDialog(index) },
+                    onCancel = { resetDialog() },
                 )
             },
-            MenuSheet.Row("Cancelar") { customizeMenu(index) },
+            MenuSheet.Row("Cancelar") { launcherMenu() },
         ),
         subtitle = "Aparência: cores, fundo, papel de parede, ícones, grade, abas e controles. " +
             "Seus apps fixados, ocultos, nomes e categorias continuam.",
-        onCancel = { customizeMenu(index) },
+        onCancel = { launcherMenu() },
     )
 }
 
@@ -284,5 +283,32 @@ internal fun <T> MainActivity.choose(
         onCancel = { customizeMenu(index) },
         // Cores e fundos ficam melhores como cartões com prévia.
         grid = swatch != null,
+    )
+}
+
+/**
+ * Guia de controles: aparece sozinho na primeira abertura e fica no menu principal.
+ * Mostra como usar o launcher pelo controle e pelo toque.
+ */
+internal fun MainActivity.showGuide(firstRun: Boolean) {
+    val c = if (prefs.confirmWithB) "B" else "A"
+    val tips = listOf(
+        Triple(R.drawable.ic_m_open, "$c abre o app", "Toque também abre"),
+        Triple(R.drawable.ic_m_info, "X mostra as opções", "Fixar, renomear, categoria… (ou segure o dedo)"),
+        Triple(R.drawable.ic_m_tabs, "L1 / R1 trocam de aba", "Ou deslize o dedo para o lado"),
+        Triple(R.drawable.ic_m_sort, "↑ vai para as abas", "Na barra, ←/→ trocam e $c volta"),
+        Triple(R.drawable.ic_m_columns, "L2 / R2 pulam uma tela", "Para listas longas"),
+        Triple(R.drawable.ic_m_tune, "START abre o menu", "Ou toque na engrenagem"),
+        Triple(R.drawable.ic_m_palette, "SELECT personaliza", "Temas, ícones, grade, fundo animado"),
+        Triple(R.drawable.ic_m_recent, "Continuar", "Os últimos apps abertos ficam no topo de Todos"),
+    )
+    val done = { prefs.guideSeen = true }
+    sheet.show(
+        if (firstRun) "Bem-vindo ao PocketHome" else "Guia de controles",
+        tips.map { (icon, title, sub) -> MenuSheet.Row(title, value = sub, icon = icon, closeOnClick = false) },
+        subtitle = "Um resumo rápido. Este guia fica em Menu → Guia de controles.",
+        footer = MenuSheet.Row(if (firstRun) "Começar" else "Fechar") { done() },
+        onCancel = done,
+        grid = true,
     )
 }

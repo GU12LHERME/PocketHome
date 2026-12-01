@@ -74,7 +74,13 @@ Menu → Diagnóstico, em seções:
 - **Registro de eventos**, **Só problemas** e **Sessão anterior** (o registro da última vez que o launcher rodou)
 - **Último travamento**: erro salvo se o launcher fechar sozinho
 
-O CI também roda o lint (análise estática) a cada build; o relatório fica nos artefatos "logs".
+## Testes automáticos
+
+A cada versão, o GitHub:
+- roda os **testes de unidade** (detecção de categorias) — se uma regra mudar sem querer, o build falha;
+- roda o **lint** (análise estática); o relatório fica nos artefatos "logs";
+- abre o launcher num **emulador Android 13**, aperta vários botões (abas, menus, opções, giro de tela)
+  e confere se ele não travou; o print da tela e o logcat ficam no artefato "teste-emulador".
 
 ## Download
 

@@ -39,7 +39,7 @@ jobs:
           if [ -n "$KEYSTORE_B64" ]; then echo "$KEYSTORE_B64" | base64 -d > app/release.jks; else unset LAUNCHER_KEYSTORE; fi
           set -o pipefail  # se a compilação falhar, este passo falha (antes o tee escondia o erro)
           chmod +x gradlew
-          ./gradlew --no-daemon --stacktrace assembleRelease lintRelease 2>&1 | tee gradle-build.log
+          ./gradlew --no-daemon --stacktrace testReleaseUnitTest assembleRelease lintRelease 2>&1 | tee gradle-build.log
       - name: Renomear APK
         run: |
           VERSION=$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
@@ -77,5 +77,56 @@ jobs:
           path: |
             gradle-build.log
             app/build/reports/lint-resumo.txt
+            app/build/reports/tests/**
             assinatura.txt
             app/build/reports/**
+
+  # ---------------------------------------------------------------------------
+  # Teste no emulador: instala o APK, abre o launcher, aperta botões e
+  # confere se ele não travou. Tira um print da tela para conferência.
+  # ---------------------------------------------------------------------------
+  emulador:
+    name: Teste no emulador (Android 13)
+    runs-on: ubuntu-24.04
+    needs: android
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: PocketHome-apk
+          path: apk
+      - name: Habilitar KVM (aceleração do emulador)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Abrir, navegar e verificar travamentos
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            adb install -r "$(ls apk/PocketHome-*.apk | head -1)"
+            adb logcat -c
+            adb shell am start -W -n com.pockethome/.MainActivity
+            sleep 6
+            for k in 20 20 22 22 96 4 103 103 102 108 4 109 4 99 4 19 19 21 22 96 4; do adb shell input keyevent $k; sleep 0.6; done
+            adb shell settings put system accelerometer_rotation 0
+            adb shell settings put system user_rotation 1
+            sleep 3
+            adb shell settings put system user_rotation 0
+            sleep 3
+            adb shell screencap -p /sdcard/tela.png && adb pull /sdcard/tela.png tela.png
+            adb logcat -d > logcat.txt
+            if grep -A6 "FATAL EXCEPTION" logcat.txt | grep -q "com.pockethome" || grep -q "ANR in com.pockethome" logcat.txt; then grep -A20 "FATAL EXCEPTION" logcat.txt; echo "::error::O launcher travou no emulador"; exit 1; fi
+            adb shell pidof com.pockethome || { echo "::error::O launcher não está rodando"; exit 1; }
+            echo "Launcher rodou sem travar."
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: teste-emulador
+          path: |
+            tela.png
+            logcat.txt

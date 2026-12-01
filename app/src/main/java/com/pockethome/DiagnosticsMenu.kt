@@ -10,8 +10,8 @@ internal fun MainActivity.diagnosticsMenu(focus: Int = 1) {
     val rows = mutableListOf<MenuSheet.Row>()
     fun section(t: String) { rows += MenuSheet.Row(t, header = true) }
     fun toggle(text: String, icon: Int, get: () -> Boolean, set: (Boolean) -> Unit) {
-        rows += MenuSheet.Row(text, value = onOff(get()), closeOnClick = false, icon = icon) { h ->
-            set(!get()); h.setValue(onOff(get()))
+        rows += MenuSheet.Row(text, toggle = get(), closeOnClick = false, icon = icon) { h ->
+            set(!get()); h.setToggle(get())
         }
     }
     fun textRow(text: String, icon: Int, title: String, build: () -> String) {

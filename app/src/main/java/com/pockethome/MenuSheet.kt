@@ -43,15 +43,21 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         val icon: Int? = null,
         /** Título de seção (não é clicável). */
         val header: Boolean = false,
+        /** Opção liga/desliga: mostra um interruptor (null = não é interruptor). */
+        var toggle: Boolean? = null,
         /** Prévia de cor no lugar do ícone: 1 cor = bolinha; 2 = degradê; 3 = degradê + ponto de destaque. */
         val swatch: IntArray? = null,
         val action: (Handle) -> Unit = {},
     )
 
     /** Permite atualizar a linha sem fechar o menu. */
-    inner class Handle(private val row: Row, private val valueView: TextView, private val checkView: ImageView) {
+    inner class Handle(
+        private val row: Row, private val valueView: TextView, private val checkView: ImageView,
+        private val switch: SwitchView?,
+    ) {
         fun setValue(v: String) { row.value = v; valueView.text = v; valueView.visibility = View.VISIBLE }
         fun setChecked(c: Boolean) { row.checked = c; styleCheck(checkView, c) }
+        fun setToggle(on: Boolean) { row.toggle = on; switch?.setChecked(on, animate = prefs.animations) }
     }
 
     /** O que foi mostrado por último, para refazer o menu ao girar a tela. */
@@ -72,7 +78,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         if (!d.isShowing) return
         val focused = shownViews.indexOfFirst { it.hasFocus() }.coerceAtLeast(0)
         (s.extra?.parent as? ViewGroup)?.removeView(s.extra)
-        show(s.title, s.rows, focused, s.subtitle, s.footer, s.extra, s.onCancel, s.grid)
+        show(s.title, s.rows, focused, s.subtitle, s.footer, s.extra, s.onCancel, s.grid, animate = false)
     }
 
     private var current: Dialog? = null
@@ -95,6 +101,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         onCancel: (() -> Unit)? = null,
         /** Mostra as opções como cartões em grade (Personalizar, menu principal, temas). */
         grid: Boolean = false,
+        animate: Boolean = true,
     ): Dialog {
         val metrics = activity.resources.displayMetrics
         val width = if (grid) minOf(metrics.widthPixels - dp(48), dp(700)) else minOf(metrics.widthPixels - dp(48), dp(440))
@@ -163,6 +170,12 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         }
         current = dialog
         Diag.menuOpen = true
+        // Surge com um leve zoom e transparência (só ao abrir um menu novo, não ao trocar de submenu rápido demais).
+        if (animate && prefs.animations) {
+            card.alpha = 0f; card.scaleX = 0.94f; card.scaleY = 0.94f
+            card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(170)
+                .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).withLayer().start()
+        }
         // Em tela cheia, abrir um menu fazia as barras do sistema reaparecerem.
         if (prefs.fullscreen && Build.VERSION.SDK_INT >= 30) dialog.window?.insetsController?.let { c ->
             c.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -328,12 +341,15 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
+        val switch = row.toggle?.let { on -> SwitchView(activity, accent).apply { setChecked(on, animate = false) } }
+        if (switch != null) valueView.visibility = View.GONE
         val top = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(iconView, LinearLayout.LayoutParams(dp(22), dp(22)))
             addView(View(activity), LinearLayout.LayoutParams(0, 1, 1f))
             addView(checkView, LinearLayout.LayoutParams(dp(22), dp(22)))
+            switch?.let { addView(it) }
         }
         val tile = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -350,7 +366,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
                 topMargin = dp(2)
             })
         }
-        val handle = Handle(row, valueView, checkView)
+        val handle = Handle(row, valueView, checkView, switch)
         tile.setOnClickListener {
             if (row.closeOnClick) dismiss()
             row.action(handle)
@@ -427,6 +443,8 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
             else row.icon?.let { setImageResource(it) }
             alpha = if (row.swatch != null) 1f else 0.85f
         }
+        val switch = row.toggle?.let { on -> SwitchView(activity, accent).apply { setChecked(on, animate = false) } }
+        if (switch != null) valueView.visibility = View.GONE
         val arrow = ImageView(activity).apply {
             setImageResource(R.drawable.ic_chevron)
             alpha = 0.5f
@@ -445,8 +463,9 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
             addView(textView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(valueView)
             addView(arrow, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginStart = dp(6) })
+            switch?.let { addView(it) }
         }
-        val handle = Handle(row, valueView, checkView)
+        val handle = Handle(row, valueView, checkView, switch)
         view.setOnClickListener {
             if (row.closeOnClick) dismiss()
             row.action(handle)

@@ -52,11 +52,35 @@ class WavesView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
     private val area = Path()
     private val edge = Path()
     private var xs = FloatArray(0)
-    private val start = SystemClock.uptimeMillis()
 
-    /** Cor das ondas (normalmente a cor de destaque clareada). */
+    /** Cor das ondas (normalmente a cor de destaque clareada). Trocas de cor são suaves. */
     var color: Int = Color.WHITE
-        set(v) { if (field != v) { field = v; buildShader(); invalidate() } }
+        set(v) { if (field != v) { field = v; animateColor(v) } }
+
+    /** Cor sendo desenhada agora (vai até [color] numa transição). */
+    private var drawColor = Color.WHITE
+
+    private fun animateColor(target: Int) {
+        colorAnim?.cancel()
+        if (height == 0 || !running) { drawColor = target; buildShader(); invalidate(); return }
+        colorAnim = android.animation.ValueAnimator.ofArgb(drawColor, target).apply {
+            duration = 600
+            addUpdateListener { drawColor = it.animatedValue as Int; buildShader() }
+            start()
+        }
+    }
+    private var colorAnim: android.animation.ValueAnimator? = null
+
+    /** Tempo "virtual" da animação: avança mais rápido durante um impulso. */
+    private var t = 0f
+    private var lastFrame = 0L
+    private var boost = 0f
+
+    /** Impulso: as ondas aceleram por um instante (ao trocar de aba). */
+    fun pulse(strength: Float = 1f) {
+        boost = (boost + 3.5f * strength).coerceAtMost(5f)
+        if (!running) invalidate()
+    }
 
     /** Animando ou parada (quadro estático). */
     var running = false
@@ -77,7 +101,7 @@ class WavesView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
     /** Faixas com degradê vertical: mais fortes no meio da tela, somem nas bordas. */
     private fun buildShader() {
         if (height == 0) return
-        val c = color
+        val c = drawColor
         fun a(alpha: Int) = Color.argb(alpha, Color.red(c), Color.green(c), Color.blue(c))
         fill.shader = LinearGradient(0f, height * 0.35f, 0f, height.toFloat(),
             intArrayOf(a(0), a(0xFF), a(0xFF), a(0)), floatArrayOf(0f, 0.35f, 0.7f, 1f), Shader.TileMode.CLAMP)
@@ -95,7 +119,12 @@ class WavesView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
     override fun onDraw(canvas: Canvas) {
         if (xs.isEmpty()) return
         val width = width.toFloat()
-        val t = (SystemClock.uptimeMillis() - start) / 1000f * speed
+        // Avança o tempo conforme o relógio, com o impulso decaindo aos poucos.
+        val now = SystemClock.uptimeMillis()
+        val dt = if (lastFrame == 0L) 0f else ((now - lastFrame) / 1000f).coerceAtMost(0.1f)
+        lastFrame = now
+        t += dt * speed * (1f + boost)
+        boost = (boost - dt * 4f).coerceAtLeast(0f)
         val h = height.toFloat()
 
         for (w in waves) {
@@ -114,7 +143,7 @@ class WavesView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
             area.close()
             fill.alpha = w.fillAlpha
             canvas.drawPath(area, fill)
-            stroke.color = Color.argb(w.lineAlpha, Color.red(color), Color.green(color), Color.blue(color))
+            stroke.color = Color.argb(w.lineAlpha, Color.red(drawColor), Color.green(drawColor), Color.blue(drawColor))
             canvas.drawPath(edge, stroke)
         }
         for (w in lines) {
@@ -123,10 +152,11 @@ class WavesView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
                 val yy = y(w, xs[i], width, t, 0f)
                 if (i == 0) edge.moveTo(xs[i], yy) else edge.lineTo(xs[i], yy)
             }
-            stroke.color = Color.argb(w.lineAlpha, Color.red(color), Color.green(color), Color.blue(color))
+            stroke.color = Color.argb(w.lineAlpha, Color.red(drawColor), Color.green(drawColor), Color.blue(drawColor))
             canvas.drawPath(edge, stroke)
         }
 
-        if (running) postInvalidateDelayed(frameMs)
+        if (running || boost > 0f) postInvalidateDelayed(frameMs)
+        else lastFrame = 0L
     }
 }

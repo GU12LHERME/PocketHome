@@ -20,7 +20,8 @@
             android:layout_width="64dp"
             android:layout_height="64dp"
             android:importantForAccessibility="no"
-            android:scaleType="fitCenter" />
+            android:scaleType="fitCenter"
+            android:stateListAnimator="@animator/press_sink" />
 
         <!-- Marca de app fixado -->
         <View

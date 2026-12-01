@@ -157,6 +157,12 @@ class Prefs(context: Context) {
         get() = enumOr(KEY_AMBIENT, Ambient.APP)
         set(v) = putEnum(KEY_AMBIENT, v)
 
+    enum class WaveColor(val label: String) { ACCENT("Cor de destaque"), MONTH("Cor do mês (como o XMB)"), WHITE("Branco") }
+
+    var waveColor: WaveColor
+        get() = enumOr(KEY_WAVE_COLOR, WaveColor.ACCENT)
+        set(v) = putEnum(KEY_WAVE_COLOR, v)
+
     /** Fundo animado com ondas (estilo XMB). */
     var waves: Boolean
         get() = sp.getBoolean(KEY_WAVES, true)
@@ -183,6 +189,11 @@ class Prefs(context: Context) {
     var strictMode: Boolean
         get() = sp.getBoolean(KEY_STRICT, false)
         set(v) = sp.edit().putBoolean(KEY_STRICT, v).apply()
+
+    /** O guia de controles já foi mostrado (primeira abertura). */
+    var guideSeen: Boolean
+        get() = sp.getBoolean(KEY_GUIDE, false)
+        set(v) = sp.edit().putBoolean(KEY_GUIDE, v).apply()
 
     var watchdog: Boolean
         get() = sp.getBoolean(KEY_WATCHDOG, false)
@@ -296,7 +307,7 @@ class Prefs(context: Context) {
     fun resetAppearance() {
         sp.edit().apply {
             listOf(KEY_ICON_SIZE, KEY_ACCENT, KEY_BACKGROUND, KEY_DIM, KEY_SORT, KEY_LABELS, KEY_HINTS,
-                KEY_ANIM, KEY_CONFIRM_B, KEY_FULLSCREEN, KEY_SHAPE, KEY_AMBIENT, KEY_CONTINUE, KEY_SHADOW, KEY_WAVES,
+                KEY_ANIM, KEY_CONFIRM_B, KEY_FULLSCREEN, KEY_SHAPE, KEY_AMBIENT, KEY_CONTINUE, KEY_SHADOW, KEY_WAVES, KEY_WAVE_COLOR,
                 KEY_HIDDEN_TABS, KEY_TAB_ID, KEY_SPACING, KEY_TEXT_SIZE, KEY_COLS_PORTRAIT, KEY_COLS_LANDSCAPE,
             ).forEach(::remove)
         }.apply()
@@ -348,9 +359,11 @@ class Prefs(context: Context) {
         private const val KEY_CONTINUE = "show_continue"
         private const val KEY_SHADOW = "icon_shadow"
         private const val KEY_WAVES = "waves"
+        private const val KEY_WAVE_COLOR = "wave_color"
         private const val KEY_HUD = "diag_hud"
         private const val KEY_STRICT = "diag_strict"
         private const val KEY_WATCHDOG = "diag_watchdog"
+        private const val KEY_GUIDE = "guide_seen"
         private const val KEY_FORCED_GAMES = "forced_games"
         private const val KEY_FORCED_APPS = "forced_apps"
         private const val KEY_TEXT_SIZE = "text_size"

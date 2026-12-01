@@ -49,6 +49,9 @@ class MainActivity : Activity() {
     internal lateinit var empty: TextView
     internal lateinit var tabs: LinearLayout
     internal lateinit var tabsScroll: android.widget.HorizontalScrollView
+    /** Destaque da aba atual: um "pílula" que desliza até a aba nova. */
+    internal lateinit var tabIndicator: View
+    private var indicatorAnim: android.animation.ValueAnimator? = null
     internal lateinit var hints: LinearLayout
     internal lateinit var sheet: MenuSheet
     internal lateinit var keyTester: KeyTester
@@ -85,6 +88,17 @@ class MainActivity : Activity() {
         tabs = findViewById(R.id.tabs)
         tabsScroll = findViewById(R.id.tabs_scroll)
         tabsScroll.isFocusable = false
+        // A barra vira [destaque deslizante] + [abas] por cima, numa moldura.
+        run {
+            val parent = tabs.parent as android.view.ViewGroup
+            parent.removeView(tabs)
+            val box = android.widget.FrameLayout(this)
+            tabIndicator = View(this).apply { visibility = View.INVISIBLE }
+            box.addView(tabIndicator, android.widget.FrameLayout.LayoutParams(0, dp(36f).toInt(), Gravity.CENTER_VERTICAL))
+            box.addView(tabs, android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, dp(40f).toInt()))
+            parent.addView(box)
+        }
         // A barra de abas pode receber o foco do controle (direcional para cima): ←/→ trocam de aba,
         // A/B/↓ voltam para a grade. Nunca abre um app a partir daqui.
         tabs.isFocusable = true
@@ -155,6 +169,8 @@ class MainActivity : Activity() {
         main.postDelayed({
             if (Diag.hasCrash) toast("O launcher fechou inesperadamente antes. Veja em Menu → Diagnóstico")
         }, 1500)
+        // Primeira abertura: guia de controles.
+        if (!prefs.guideSeen) main.postDelayed({ if (!isFinishing) showGuide(firstRun = true) }, 700)
     }
 
     override fun onResume() {
@@ -556,6 +572,7 @@ class MainActivity : Activity() {
         val list = availableTabs()
         val dir = if (direction != 0) direction else (list.indexOf(tab) - list.indexOf(current)).coerceIn(-1, 1)
         prefs.tabId = tab
+        if (prefs.waves && prefs.animations) waves.pulse()
         refreshGrid(null, takeFocus = !keepTabsFocus && !tabs.hasFocus())
         // A grade entra deslizando do lado da aba nova.
         grid.animate().cancel()
@@ -598,13 +615,8 @@ class MainActivity : Activity() {
                 isClickable = true
                 isFocusable = false
                 setPadding(dp(14f).toInt(), 0, dp(14f).toInt(), 0)
-                background = if (selected) GradientDrawable().apply {
-                    cornerRadius = dp(20f)
-                    // Com o foco do controle na barra, a aba atual ganha borda (como o cartão da grade).
-                    val focused = tabs.hasFocus()
-                    setColor(Color.argb(if (focused) 0x4D else 0x33, Color.red(accent), Color.green(accent), Color.blue(accent)))
-                    if (focused) setStroke(dp(2f).toInt(), accent)
-                } else getDrawable(R.drawable.chip_ripple)
+                // O fundo da aba atual é o destaque deslizante (atrás); aqui só o efeito de toque.
+                background = getDrawable(R.drawable.chip_ripple)
                 setOnClickListener { selectTab(tab) }
             }
             if (selected) selectedView = v
@@ -612,9 +624,47 @@ class MainActivity : Activity() {
                 marginEnd = dp(4f).toInt()
             })
         }
-        // Com muitas abas, rola a barra para a aba atual ficar visível.
-        selectedView?.let { v ->
-            tabsScroll.post { tabsScroll.smoothScrollTo((v.left - dp(48f).toInt()).coerceAtLeast(0), 0) }
+        // Com muitas abas, rola a barra para a aba atual ficar visível, e desliza o destaque até ela.
+        val target = selectedView
+        tabs.post {
+            moveTabIndicator(target)
+            target?.let { v -> tabsScroll.smoothScrollTo((v.left - dp(48f).toInt()).coerceAtLeast(0), 0) }
+        }
+    }
+
+    /** Desliza (ou coloca direto, sem animações) o destaque até a aba [v]. */
+    private fun moveTabIndicator(v: View?) {
+        if (v == null || v.width == 0) { tabIndicator.visibility = View.INVISIBLE; return }
+        val accent = prefs.accent.color
+        val focused = tabs.hasFocus()
+        tabIndicator.background = GradientDrawable().apply {
+            cornerRadius = dp(18f)
+            setColor(Color.argb(if (focused) 0x4D else 0x33, Color.red(accent), Color.green(accent), Color.blue(accent)))
+            // Com o foco do controle na barra, o destaque ganha borda (como o cartão da grade).
+            if (focused) setStroke(dp(2f).toInt(), accent)
+        }
+        val lp = tabIndicator.layoutParams
+        val toX = v.left.toFloat()
+        val toW = v.width
+        indicatorAnim?.cancel()
+        if (tabIndicator.visibility != View.VISIBLE || !prefs.animations || lp.width == 0) {
+            tabIndicator.translationX = toX
+            lp.width = toW; tabIndicator.layoutParams = lp
+            tabIndicator.visibility = View.VISIBLE
+            return
+        }
+        val fromX = tabIndicator.translationX
+        val fromW = lp.width
+        indicatorAnim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 220
+            interpolator = android.view.animation.DecelerateInterpolator(1.5f)
+            addUpdateListener {
+                val f = it.animatedFraction
+                tabIndicator.translationX = fromX + (toX - fromX) * f
+                lp.width = (fromW + (toW - fromW) * f).toInt()
+                tabIndicator.layoutParams = lp
+            }
+            start()
         }
     }
 
@@ -657,9 +707,14 @@ class MainActivity : Activity() {
         val on = prefs.waves
         waves.visibility = if (on) View.VISIBLE else View.GONE
         if (!on) { waves.running = false; return }
-        val accent = prefs.accent.color
+        val base = when (prefs.waveColor) {
+            Prefs.WaveColor.ACCENT -> prefs.accent.color
+            Prefs.WaveColor.WHITE -> Color.WHITE
+            // Como o XMB do PS3: uma cor para cada mês do ano.
+            Prefs.WaveColor.MONTH -> MONTH_COLORS[java.util.Calendar.getInstance().get(java.util.Calendar.MONTH)]
+        }
         waves.color = Color.rgb(
-            (Color.red(accent) + 255) / 2, (Color.green(accent) + 255) / 2, (Color.blue(accent) + 255) / 2,
+            (Color.red(base) + 255) / 2, (Color.green(base) + 255) / 2, (Color.blue(base) + 255) / 2,
         )
         val power = getSystemService(android.os.PowerManager::class.java)
         val systemAnim = runCatching {
@@ -1036,5 +1091,12 @@ class MainActivity : Activity() {
     companion object {
         internal const val REQ_WALLPAPER = 1001
         internal const val REQ_SAVE_REPORT = 1002
+
+        /** Cores do XMB por mês (jan → dez), aproximadas. */
+        private val MONTH_COLORS = intArrayOf(
+            0xFFB0BEC5.toInt(), 0xFFFFD54F.toInt(), 0xFF9CCC65.toInt(), 0xFFF48FB1.toInt(),
+            0xFF4CAF50.toInt(), 0xFFAB47BC.toInt(), 0xFF26C6DA.toInt(), 0xFF42A5F5.toInt(),
+            0xFF7E57C2.toInt(), 0xFFFFA726.toInt(), 0xFF8D6E63.toInt(), 0xFFE53935.toInt(),
+        )
     }
 }
