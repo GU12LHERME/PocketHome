@@ -6,7 +6,4 @@
         <item name="android:shadowDy">1</item>
         <item name="android:shadowRadius">4</item>
     </style>
-    <style name="DialogTheme" parent="@android:style/Theme.Material.Dialog.Alert">
-        <item name="android:colorAccent">#FF4FC3F7</item>
-    </style>
 </resources>

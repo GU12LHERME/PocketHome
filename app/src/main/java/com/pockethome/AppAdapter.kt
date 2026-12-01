@@ -69,11 +69,13 @@ object AppRepository {
         val shown = all.filter { it.component.flattenToString() !in hidden }
         val pinned = shown.filter { it.pinned }.sortedBy { pinOrder.indexOf(it.component.flattenToString()) }
         val alpha = Comparator<AppEntry> { a, b -> collator.compare(a.label, b.label) }
+        val sort = prefs.sort
+        val (counts, last) = if (sort == Prefs.Sort.ALPHA) emptyMap<String, Int>() to emptyMap() else prefs.usageSnapshot()
         val rest = shown.filter { !it.pinned }.sortedWith(
-            when (prefs.sort) {
+            when (sort) {
                 Prefs.Sort.ALPHA -> alpha
-                Prefs.Sort.MOST_USED -> compareByDescending<AppEntry> { prefs.launchCount(it.component) }.then(alpha)
-                Prefs.Sort.RECENT -> compareByDescending<AppEntry> { prefs.lastLaunch(it.component) }.then(alpha)
+                Prefs.Sort.MOST_USED -> compareByDescending<AppEntry> { counts[it.component.flattenToString()] ?: 0 }.then(alpha)
+                Prefs.Sort.RECENT -> compareByDescending<AppEntry> { last[it.component.flattenToString()] ?: 0L }.then(alpha)
             }
         )
         return pinned + rest
@@ -111,27 +113,31 @@ class AppAdapter(context: Context) : BaseAdapter() {
     override fun getItemId(pos: Int) = items[pos].component.hashCode().toLong()
     override fun hasStableIds() = true
 
+    private class Holder(view: View) {
+        val icon: ImageView = view.findViewById(R.id.icon)
+        val label: TextView = view.findViewById(R.id.label)
+        val pin: View = view.findViewById(R.id.pin)
+    }
+
     override fun getView(pos: Int, convertView: View?, parent: ViewGroup): View {
-        val view = convertView ?: inflater.inflate(R.layout.item_app, parent, false)
+        val view = convertView ?: inflater.inflate(R.layout.item_app, parent, false).also { it.tag = Holder(it) }
+        val h = view.tag as Holder
         val app = items[pos]
         val sizePx = (iconSizeDp * density).toInt()
 
-        view.layoutParams = (view.layoutParams as? AbsListView.LayoutParams
-            ?: AbsListView.LayoutParams(cellWidthPx, ViewGroup.LayoutParams.WRAP_CONTENT))
-            .apply { width = cellWidthPx }
+        val lp = view.layoutParams as? AbsListView.LayoutParams
+        if (lp == null || lp.width != cellWidthPx) {
+            view.layoutParams = AbsListView.LayoutParams(cellWidthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        if (h.icon.layoutParams.width != sizePx) {
+            h.icon.layoutParams = h.icon.layoutParams.apply { width = sizePx; height = sizePx }
+        }
+        h.icon.setImageDrawable(app.icon)
+        h.label.visibility = if (showLabels) View.VISIBLE else View.GONE
+        h.label.text = app.label
+        h.pin.visibility = if (app.pinned) View.VISIBLE else View.GONE
+        if (app.pinned) h.pin.background.mutate().setTint(accent)
 
-        view.findViewById<ImageView>(R.id.icon).apply {
-            layoutParams = layoutParams.apply { width = sizePx; height = sizePx }
-            setImageDrawable(app.icon)
-        }
-        view.findViewById<TextView>(R.id.label).apply {
-            visibility = if (showLabels) View.VISIBLE else View.GONE
-            text = app.label
-        }
-        view.findViewById<View>(R.id.pin).apply {
-            visibility = if (app.pinned) View.VISIBLE else View.GONE
-            background.mutate().setTint(accent)
-        }
         val scale = if (animations && pos == selected) SELECTED_SCALE else 1f
         view.animate().cancel()
         view.scaleX = scale

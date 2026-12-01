@@ -123,6 +123,19 @@ class Prefs(context: Context) {
     fun launchCount(c: ComponentName) = sp.getInt("count:" + c.flattenToString(), 0)
     fun lastLaunch(c: ComponentName) = sp.getLong("last:" + c.flattenToString(), 0L)
 
+    /** Lê todos os contadores de uso de uma vez (evita várias leituras durante a ordenação). */
+    fun usageSnapshot(): Pair<Map<String, Int>, Map<String, Long>> {
+        val counts = HashMap<String, Int>()
+        val last = HashMap<String, Long>()
+        for ((k, v) in sp.all) {
+            when {
+                k.startsWith("count:") && v is Int -> counts[k.substring(6)] = v
+                k.startsWith("last:") && v is Long -> last[k.substring(5)] = v
+            }
+        }
+        return counts to last
+    }
+
     fun recordLaunch(c: ComponentName) {
         val k = c.flattenToString()
         sp.edit()

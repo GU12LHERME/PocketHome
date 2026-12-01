@@ -1,0 +1,281 @@
+package com.pockethome
+
+import android.app.Activity
+import android.app.Dialog
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
+import android.os.Build
+import android.text.InputType
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+
+/**
+ * Painel de menu próprio do PocketHome (substitui os diálogos cinzas do Android).
+ * Cartão escuro arredondado, item focado destacado na cor de destaque, navegação total pelo controle.
+ */
+class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
+
+    /** Uma linha do menu. */
+    class Row(
+        val text: String,
+        val value: String? = null,
+        /** null = sem marcador; true/false = marcador de seleção (escolha única ou várias). */
+        val checked: Boolean? = null,
+        /** Linha que abre outro menu (mostra uma seta). */
+        val submenu: Boolean = false,
+        /** Se false, o menu continua aberto após o clique (para ligar/desligar opções). */
+        val closeOnClick: Boolean = true,
+        val danger: Boolean = false,
+        val action: (Handle) -> Unit = {},
+    )
+
+    /** Permite atualizar a linha sem fechar o menu. */
+    inner class Handle(private val valueView: TextView, private val checkView: ImageView) {
+        fun setValue(v: String) { valueView.text = v; valueView.visibility = View.VISIBLE }
+        fun setChecked(c: Boolean) = styleCheck(checkView, c)
+    }
+
+    private var current: Dialog? = null
+    private val accent get() = prefs.accent.color
+
+    fun dismiss() {
+        current?.setOnCancelListener(null)
+        current?.dismiss()
+        current = null
+    }
+
+    fun show(
+        title: String,
+        rows: List<Row>,
+        focus: Int = 0,
+        subtitle: String? = null,
+        footer: Row? = null,
+        extra: View? = null,
+        onCancel: (() -> Unit)? = null,
+    ): Dialog {
+        val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val rowViews = rows.map { row -> buildRow(row).also(list::addView) }
+
+        val scroll = ScrollView(activity).apply {
+            isVerticalScrollBarEnabled = false
+            isFillViewport = false
+            addView(list)
+        }
+
+        val card = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(26).toFloat()
+                setColor(0xF2161A21.toInt())
+                setStroke(dp(1), 0x26FFFFFF)
+            }
+            addView(header(title, subtitle))
+            extra?.let { addView(it) }
+            addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            footer?.let { f ->
+                addView(View(activity).apply { setBackgroundColor(0x1FFFFFFF) },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
+                        setMargins(dp(12), dp(6), dp(12), dp(6))
+                    })
+                addView(buildRow(f))
+            }
+        }
+
+        // Altura limitada a ~86% da tela; a lista rola se não couber.
+        val metrics = activity.resources.displayMetrics
+        val maxH = (metrics.heightPixels * 0.86f).toInt()
+        val width = minOf(metrics.widthPixels - dp(32), dp(480))
+        card.measure(
+            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(maxH, View.MeasureSpec.AT_MOST),
+        )
+        val height = minOf(card.measuredHeight, maxH)
+
+        dismiss()
+        val dialog = Dialog(activity, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar)
+        dialog.setContentView(card)
+        dialog.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setLayout(width, height)
+            setDimAmount(0.6f)
+            if (Build.VERSION.SDK_INT >= 31) {
+                addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                attributes = attributes.apply { blurBehindRadius = dp(20) }
+            }
+        }
+        dialog.setOnCancelListener { onCancel?.invoke() }
+        dialog.setOnKeyListener { d, keyCode, event -> handleKey(d, keyCode, event) }
+        dialog.show()
+        current = dialog
+
+        if (extra != null) extra.requestFocus() else rowViews.getOrNull(focus.coerceIn(0, (rowViews.size - 1).coerceAtLeast(0)))?.let { v ->
+            v.requestFocus()
+            scroll.post { scroll.smoothScrollTo(0, (v.top - dp(48)).coerceAtLeast(0)) }
+        }
+        return dialog
+    }
+
+    /** Campo de texto (para renomear apps). */
+    fun input(title: String, initial: String, hint: String, onSave: (String) -> Unit) {
+        val field = EditText(activity).apply {
+            setText(initial)
+            setSelectAllOnFocus(true)
+            this.hint = hint
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            imeOptions = EditorInfo.IME_ACTION_DONE
+            setTextColor(Color.WHITE)
+            setHintTextColor(0x80FFFFFF.toInt())
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(0x14FFFFFF)
+                setStroke(dp(2), accent)
+            }
+        }
+        val box = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(2), dp(12), dp(10))
+            addView(field)
+        }
+        val save = { onSave(field.text.toString().trim()) }
+        val dialog = show(
+            title,
+            listOf(Row("Salvar") { save() }, Row("Cancelar")),
+            extra = box,
+        )
+        field.setOnEditorActionListener { _, _, _ -> dismiss(); save(); true }
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+    }
+
+    // ------------------------------------------------------------------ Construção
+
+    private fun header(title: String, subtitle: String?) = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(18), dp(14), dp(18), dp(10))
+        addView(View(activity).apply {
+            background = GradientDrawable().apply { cornerRadius = dp(2).toFloat(); setColor(accent) }
+        }, LinearLayout.LayoutParams(dp(28), dp(4)).apply { bottomMargin = dp(10) })
+        addView(TextView(activity).apply {
+            text = title
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        })
+        if (subtitle != null) addView(TextView(activity).apply {
+            text = subtitle
+            setTextColor(0x99FFFFFF.toInt())
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setPadding(0, dp(4), 0, 0)
+        })
+    }
+
+    private fun buildRow(row: Row): View {
+        val textView = TextView(activity).apply {
+            text = row.text
+            setTextColor(if (row.danger) 0xFFFF8A80.toInt() else Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            maxLines = 2
+        }
+        val valueView = TextView(activity).apply {
+            text = row.value.orEmpty()
+            visibility = if (row.value != null) View.VISIBLE else View.GONE
+            setTextColor(accent)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            maxLines = 1
+            setPadding(dp(12), 0, 0, 0)
+        }
+        val checkView = ImageView(activity).apply {
+            visibility = if (row.checked != null) View.VISIBLE else View.GONE
+            row.checked?.let { styleCheck(this, it) }
+        }
+        val arrow = ImageView(activity).apply {
+            setImageResource(R.drawable.ic_chevron)
+            alpha = 0.5f
+            visibility = if (row.submenu) View.VISIBLE else View.GONE
+        }
+        val view = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(54)
+            setPadding(dp(18), dp(8), dp(14), dp(8))
+            isFocusable = true
+            isClickable = true
+            background = rowBackground()
+            addView(checkView, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(14) })
+            addView(textView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(valueView)
+            addView(arrow, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginStart = dp(6) })
+        }
+        val handle = Handle(valueView, checkView)
+        view.setOnClickListener {
+            if (row.closeOnClick) dismiss()
+            row.action(handle)
+        }
+        return view
+    }
+
+    private fun styleCheck(view: ImageView, checked: Boolean) {
+        view.setImageResource(if (checked) R.drawable.ic_check else 0)
+        view.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            if (checked) setColor(accent) else setStroke(dp(2), 0x66FFFFFF)
+        }
+        view.setPadding(dp(3), dp(3), dp(3), dp(3))
+    }
+
+    private fun rowBackground(): StateListDrawable {
+        fun shape(alpha: Int, stroke: Boolean) = GradientDrawable().apply {
+            cornerRadius = dp(16).toFloat()
+            setColor(Color.argb(alpha, Color.red(accent), Color.green(accent), Color.blue(accent)))
+            if (stroke) setStroke(dp(2), accent)
+        }
+        return StateListDrawable().apply {
+            setEnterFadeDuration(80)
+            setExitFadeDuration(80)
+            addState(intArrayOf(android.R.attr.state_pressed), shape(0x55, true))
+            addState(intArrayOf(android.R.attr.state_focused), shape(0x2E, true))
+            addState(intArrayOf(), ColorDrawable(Color.TRANSPARENT))
+        }
+    }
+
+    /** Confirmar/voltar seguem a opção A (Xbox) ou B (Nintendo). */
+    private fun handleKey(d: android.content.DialogInterface, keyCode: Int, event: KeyEvent): Boolean {
+        val confirm = if (prefs.confirmWithB) KeyEvent.KEYCODE_BUTTON_B else KeyEvent.KEYCODE_BUTTON_A
+        val back = if (prefs.confirmWithB) KeyEvent.KEYCODE_BUTTON_A else KeyEvent.KEYCODE_BUTTON_B
+        return when (keyCode) {
+            confirm -> {
+                if (event.action == KeyEvent.ACTION_UP) (d as? Dialog)?.currentFocus?.performClick()
+                true
+            }
+            back -> {
+                if (event.action == KeyEvent.ACTION_UP) d.cancel()
+                true
+            }
+            KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT -> {
+                if (event.action == KeyEvent.ACTION_UP) d.cancel()
+                true
+            }
+            else -> false
+        }
+    }
+
+    private fun dp(v: Int) = TypedValue.applyDimension(
+        TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), activity.resources.displayMetrics
+    ).toInt()
+}
