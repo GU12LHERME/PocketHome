@@ -109,7 +109,10 @@ class MainActivity : Activity() {
 
         applyAppearance()
         loadWallpaper()
-        if (Diag.lastCrash(this) != null) toast("O launcher fechou inesperadamente antes. Veja em Menu → Diagnóstico")
+        // Aviso de travamento anterior (o arquivo é verificado fora da thread principal).
+        main.postDelayed({
+            if (Diag.hasCrash) toast("O launcher fechou inesperadamente antes. Veja em Menu → Diagnóstico")
+        }, 1500)
     }
 
     override fun onResume() {
@@ -162,7 +165,8 @@ class MainActivity : Activity() {
                 append(Diag.memoryLine()).append('\n')
                 append("ícones: ").append(Diag.cacheLine()).append('\n')
                 append("carga: ").append(Diag.lastLoadApps).append(" apps em ").append(Diag.lastLoadMs).append(" ms\n")
-                append(Diag.gridInfo)
+                append(Diag.gridInfo).append('\n')
+                append("travados gastam em: ").append(Diag.jankBreakdown())
             }
             main.postDelayed(this, 1000)
         }
@@ -181,7 +185,6 @@ class MainActivity : Activity() {
     }
 
     private fun diagnosticsMenu(focus: Int = 0) {
-        val crash = Diag.lastCrash(this)
         val rows = mutableListOf(
             MenuSheet.Row("Painel de desempenho", value = if (prefs.showHud) "Ligado" else "Desligado", closeOnClick = false) { h ->
                 prefs.showHud = !prefs.showHud
@@ -199,12 +202,12 @@ class MainActivity : Activity() {
                     listOf(MenuSheet.Row("Voltar") { diagnosticsMenu(3) }))
             },
         )
-        if (crash != null) rows += MenuSheet.Row("Último travamento", value = "ver", danger = true, submenu = true) {
-            sheet.text("Último travamento", crash, listOf(
+        if (Diag.hasCrash) rows += MenuSheet.Row("Último travamento", value = "ver", danger = true, submenu = true) {
+            onWorker({ Diag.lastCrash(this) ?: "(nenhum)" }) { crash -> sheet.text("Último travamento", crash, listOf(
                 MenuSheet.Row("Compartilhar") { share("Travamento PocketHome", crash) },
                 MenuSheet.Row("Apagar", danger = true) { Diag.clearCrash(this); diagnosticsMenu() },
                 MenuSheet.Row("Voltar") { diagnosticsMenu() },
-            ))
+            )) }
         }
         rows += MenuSheet.Row("Limpar cache de ícones") {
             AppRepository.clearAll(this); Diag.log("Diag", "cache de ícones limpo"); loadApps()
@@ -247,13 +250,23 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Roda [work] fora da thread principal e entrega o resultado em [done] na thread principal. */
+    private fun <T> onWorker(work: () -> T, done: (T) -> Unit) {
+        worker.execute { val r = work(); main.post { done(r) } }
+    }
+
     private fun showReport() {
-        val report = Diag.report(this, prefs, mapOf(
+        val extra = mapOf(
             "Apps (todos/visíveis)" to "${allApps.size}/${adapter.count}",
             "Aba" to currentTab().label,
             "Ocultos" to prefs.hidden.size.toString(),
             "Papel de parede" to if (wallpaper.visibility == View.VISIBLE) "sim" else "não",
-        ))
+            "Painel / StrictMode ligados" to "${prefs.showHud} / ${prefs.strictMode} (deixam o app um pouco mais lento)",
+        )
+        onWorker({ Diag.report(this, prefs, extra) }) { report -> showReportText(report) }
+    }
+
+    private fun showReportText(report: String) {
         sheet.text("Relatório", report, listOf(
             MenuSheet.Row("Compartilhar") { share("Relatório PocketHome", report) },
             MenuSheet.Row("Copiar") {
@@ -297,7 +310,30 @@ class MainActivity : Activity() {
         super.onConfigurationChanged(newConfig)
         Diag.log("Tela", "girou: ${newConfig.screenWidthDp}×${newConfig.screenHeightDp} dp")
         sheet.dismiss()
-        applyAppearance()
+        // Antes refazia toda a aparência (fundo, abas, recursos). Agora só o que depende da tela.
+        updateHintsVisibility()
+        grid.recomputeSpec()
+        logNextFrame("girou → tela desenhada")
+    }
+
+    /** Registra quanto tempo até o próximo quadro ser desenhado. */
+    private fun logNextFrame(what: String) {
+        val t0 = android.os.SystemClock.elapsedRealtime()
+        val vto = window.decorView.viewTreeObserver
+        val listener = object : android.view.ViewTreeObserver.OnDrawListener {
+            override fun onDraw() {
+                val l = this
+                main.post { runCatching { window.decorView.viewTreeObserver.removeOnDrawListener(l) } }
+                Diag.log("Tela", "$what em ${android.os.SystemClock.elapsedRealtime() - t0} ms")
+            }
+        }
+        vto.addOnDrawListener(listener)
+    }
+
+    private fun updateHintsVisibility() {
+        val wide = resources.configuration.screenWidthDp >= 600
+        if (hints.childCount == 0) buildHints(hints)
+        hints.visibility = if (prefs.showHints && wide) View.VISIBLE else View.GONE
     }
 
     private val packageReceiver = object : BroadcastReceiver() {
@@ -590,6 +626,11 @@ class MainActivity : Activity() {
         empty.setText(if (tab == Prefs.Tab.GAMES) R.string.no_games else R.string.loading_empty)
         empty.visibility = if (visible.isEmpty() && allApps.isNotEmpty()) View.VISIBLE else View.GONE
         buildTabs()
+        if (!Diag.startupLogged && visible.isNotEmpty()) {
+            Diag.startupLogged = true
+            val sinceStart = android.os.SystemClock.elapsedRealtime() - Diag.appStart
+            grid.post { Diag.log("Abertura", "ícones na tela ${sinceStart} ms após iniciar o app") }
+        }
         if (visible.isNotEmpty()) select(adapter.indexOf(keep).takeIf { it >= 0 } ?: 0)
     }
 
@@ -690,7 +731,7 @@ class MainActivity : Activity() {
                 if (!startSafely(Intent(Settings.ACTION_HOME_SETTINGS))) startSafely(Intent(Settings.ACTION_SETTINGS))
             })
             add(MenuSheet.Row(getString(R.string.android_settings)) { startSafely(Intent(Settings.ACTION_SETTINGS)) })
-            add(MenuSheet.Row("Diagnóstico", value = if (Diag.lastCrash(this@MainActivity) != null) "erro salvo" else null,
+            add(MenuSheet.Row("Diagnóstico", value = if (Diag.hasCrash) "erro salvo" else null,
                 submenu = true) { diagnosticsMenu() })
         }
         sheet.show(getString(R.string.app_name), rows, subtitle = "Versão ${versionName()}")

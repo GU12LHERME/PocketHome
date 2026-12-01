@@ -91,15 +91,16 @@
             <!-- Painel de desempenho (Diagnóstico) -->
             <TextView
                 android:id="@+id/hud"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_width="340dp"
+                android:layout_height="104dp"
+                android:maxLines="6"
                 android:layout_gravity="bottom|start"
                 android:layout_margin="8dp"
                 android:background="#CC000000"
                 android:fontFamily="monospace"
                 android:padding="8dp"
                 android:textColor="#FF9CFF9C"
-                android:textSize="11sp"
+                android:textSize="10sp"
                 android:visibility="gone" />
 
             <!-- Degradê fixo no rodapé (mais leve que o fading edge da lista) -->

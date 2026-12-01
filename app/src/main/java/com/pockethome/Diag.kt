@@ -43,12 +43,22 @@ object Diag {
     @Volatile var gridInfo = "-"
     @Volatile var layoutPasses = 0
 
+    /** Momento em que o processo começou (para medir a abertura). */
+    @Volatile var appStart = 0L
+    @Volatile var startupLogged = false
+
+    /** Existe travamento salvo? Lido fora da thread principal ao abrir o app. */
+    @Volatile var hasCrash = false
+
     // Quadros
     @Volatile var frames = 0
     @Volatile var jankFrames = 0
     @Volatile var worstFrameMs = 0f
     private var totalFrames = 0L
     private var totalJank = 0L
+    /** Soma do tempo de cada fase nos quadros travados, para saber o que mais pesa. */
+    private val jankPhases = LongArray(8) // uma posição por fase em PHASES
+    private var lastSlowLog = 0L
 
     fun log(tag: String, msg: String) {
         val line = "${timeFmt.format(Date())} [$tag] $msg"
@@ -91,8 +101,10 @@ object Diag {
         }
     }
 
+    /** Lê o arquivo de travamento. Chame fora da thread principal. */
     fun lastCrash(ctx: Context): String? = crashFile(ctx).takeIf { it.exists() }?.readText()
-    fun clearCrash(ctx: Context) { crashFile(ctx).delete() }
+    fun clearCrash(ctx: Context) { crashFile(ctx).delete(); hasCrash = false }
+    fun checkCrash(ctx: Context) { hasCrash = crashFile(ctx).exists() }
 
     // ------------------------------------------------------------------ StrictMode
 
@@ -103,10 +115,7 @@ object Diag {
             StrictMode.setThreadPolicy(
                 StrictMode.ThreadPolicy.Builder()
                     .detectAll()
-                    .penaltyListener(strictExecutor) { v ->
-                        log("StrictMode", (v.javaClass.simpleName) + " — " +
-                            (v.stackTrace.firstOrNull { it.className.startsWith("com.pockethome") }?.toString() ?: "?"))
-                    }
+                    .penaltyListener(strictExecutor) { v -> log("StrictMode", describe(v)) }
                     .build()
             )
             StrictMode.setVmPolicy(
@@ -123,7 +132,26 @@ object Diag {
         }
     }
 
+    /** Mostra onde aconteceu: até 3 linhas do nosso código, ou as 2 primeiras do Android. */
+    private fun describe(v: Throwable): String {
+        val ours = v.stackTrace.filter { it.className.startsWith("com.pockethome") && !it.className.contains("Diag") }
+        val where = (if (ours.isNotEmpty()) ours.take(3) else v.stackTrace.take(2))
+            .joinToString(" ← ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
+        return "${v.javaClass.simpleName} em $where"
+    }
+
     // ------------------------------------------------------------------ Quadros
+
+    private val PHASES = arrayOf(
+        "entrada" to FrameMetrics.INPUT_HANDLING_DURATION,
+        "animação" to FrameMetrics.ANIMATION_DURATION,
+        "layout" to FrameMetrics.LAYOUT_MEASURE_DURATION,
+        "desenho" to FrameMetrics.DRAW_DURATION,
+        "sincronia" to FrameMetrics.SYNC_DURATION,
+        "GPU" to FrameMetrics.COMMAND_ISSUE_DURATION,
+        "troca" to FrameMetrics.SWAP_BUFFERS_DURATION,
+        "atraso" to FrameMetrics.UNKNOWN_DELAY_DURATION,
+    )
 
     private var frameListener: Window.OnFrameMetricsAvailableListener? = null
     private val frameHandler by lazy { Handler(Looper.getMainLooper()) }
@@ -136,9 +164,21 @@ object Diag {
         val l = Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
             val total = metrics.getMetric(FrameMetrics.TOTAL_DURATION)
             frames++; totalFrames++
-            if (total > budgetNs) { jankFrames++; totalJank++ }
             val ms = total / 1_000_000f
             if (ms > worstFrameMs) worstFrameMs = ms
+            if (total > budgetNs) {
+                jankFrames++; totalJank++
+                val parts = LongArray(PHASES.size) { i -> metrics.getMetric(PHASES[i].second).coerceAtLeast(0) }
+                parts.forEachIndexed { i, v -> jankPhases[i] += v }
+                // Quadros muito lentos (> 2× o normal) vão para o registro, no máximo 4 por segundo.
+                val now = SystemClock.elapsedRealtime()
+                if (total > budgetNs * 4 / 3 && now - lastSlowLog > 250) {
+                    lastSlowLog = now
+                    val top = parts.indices.sortedByDescending { parts[it] }.take(3)
+                        .joinToString(", ") { "${PHASES[it].first} ${"%.1f".format(parts[it] / 1e6)}" }
+                    log("Quadro", "lento ${"%.1f".format(ms)} ms ($top)")
+                }
+            }
         }
         activity.window.addOnFrameMetricsAvailableListener(l, frameHandler)
         frameListener = l
@@ -158,6 +198,15 @@ object Diag {
         val r = Triple(frames, jankFrames, worstFrameMs)
         frames = 0; jankFrames = 0; worstFrameMs = 0f
         return r
+    }
+
+    /** Em que fase os quadros travados gastaram tempo, em %. */
+    fun jankBreakdown(): String {
+        val sum = jankPhases.sum()
+        if (sum == 0L) return "sem dados (ligue o painel de desempenho)"
+        return PHASES.indices.sortedByDescending { jankPhases[it] }
+            .filter { jankPhases[it] * 100 / sum >= 3 }
+            .joinToString(" · ") { "${PHASES[it].first} ${jankPhases[it] * 100 / sum}%" }
     }
 
     fun memoryLine(): String {
@@ -193,7 +242,9 @@ object Diag {
             appendLine("Cache de ícones: ${cacheLine()}")
             appendLine("Última carga: $lastLoadApps apps em $lastLoadMs ms")
             appendLine("Grade: $gridInfo (passadas de layout: $layoutPasses)")
-            appendLine("Quadros desde a abertura: $totalFrames, travados: $totalJank")
+            appendLine("Quadros medidos: $totalFrames, travados: $totalJank" +
+                (if (totalFrames > 0) " (${totalJank * 100 / totalFrames}%)" else ""))
+            appendLine("Onde os travados gastaram tempo: ${jankBreakdown()}")
             extra.forEach { (k, v) -> appendLine("$k: $v") }
             appendLine()
             appendLine("--- Configurações ---")
