@@ -142,6 +142,20 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         override fun cancel() {
             if (current === this && backStack.isNotEmpty()) back() else super.cancel()
         }
+
+        private var closing = false
+
+        /** Fechar também tem animação: o cartão encolhe e some (o inverso de abrir). */
+        override fun dismiss() {
+            val card = (window?.decorView?.findViewById<ViewGroup>(android.R.id.content))?.getChildAt(0)
+            if (closing || card == null || !isShowing || !prefs.animations ||
+                activity.isFinishing || activity.isDestroyed) { super.dismiss(); return }
+            closing = true
+            card.animate().cancel()
+            card.animate().alpha(0f).scaleX(ZOOM_FROM).scaleY(ZOOM_FROM).setDuration(CLOSE_MS)
+                .setInterpolator(android.view.animation.AccelerateInterpolator(1.5f)).withLayer()
+                .withEndAction { super@SheetDialog.dismiss() }.start()
+        }
     }
     private val accent get() = prefs.accent.color
 
@@ -266,18 +280,14 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         }
         current = dialog
         Diag.menuOpen = true
-        // Abrir o menu: surge com leve zoom e esmaecer. Entre menus (ir/voltar): o conteúdo
-        // troca na mesma janela com um zoom mínimo, sem ficar transparente (não escurece a tela).
+        // Animação padrão de todo menu: zoom de 92% a 100%. Abrindo do zero, também surge do
+        // transparente; trocando de menu (ir/voltar) o cartão não fica transparente, para a tela
+        // não escurecer no meio da troca.
         if (animate && prefs.animations) {
-            if (reuse == null) {
-                card.alpha = 0f; card.scaleX = 0.95f; card.scaleY = 0.95f
-                card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(170)
-                    .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).withLayer().start()
-            } else {
-                card.scaleX = 0.98f; card.scaleY = 0.98f
-                card.animate().scaleX(1f).scaleY(1f).setDuration(120)
-                    .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).start()
-            }
+            card.scaleX = ZOOM_FROM; card.scaleY = ZOOM_FROM
+            if (reuse == null) card.alpha = 0f
+            card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(OPEN_MS)
+                .setInterpolator(android.view.animation.DecelerateInterpolator(2f)).withLayer().start()
         }
         // Em tela cheia, abrir um menu fazia as barras do sistema reaparecerem.
         if (prefs.fullscreen && Build.VERSION.SDK_INT >= 30) dialog.window?.insetsController?.let { c ->
@@ -631,4 +641,10 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
     private fun dp(v: Int) = TypedValue.applyDimension(
         TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), activity.resources.displayMetrics
     ).toInt()
+
+    companion object {
+        private const val ZOOM_FROM = 0.92f
+        private const val OPEN_MS = 180L
+        private const val CLOSE_MS = 110L
+    }
 }

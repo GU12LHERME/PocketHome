@@ -4,21 +4,23 @@
     android:layout_height="wrap_content"
     android:clipChildren="false"
     android:clipToPadding="false"
-    android:gravity="center_horizontal"
-    android:orientation="vertical"
-    android:paddingHorizontal="4dp"
-    android:paddingTop="8dp"
-    android:paddingBottom="6dp">
+    android:gravity="center"
+    android:orientation="vertical">
+
+    <!-- Célula de tamanho fixo (ver LayoutMath): o adapter define altura, recuos e o espaço do
+         ícone a partir do tamanho do ícone; nenhuma outra opção muda a geometria. -->
 
     <FrameLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:clipChildren="false">
+        android:clipChildren="false"
+        android:clipToPadding="false">
 
         <ImageView
             android:id="@+id/icon"
             android:layout_width="64dp"
             android:layout_height="64dp"
+            android:layout_gravity="center"
             android:importantForAccessibility="no"
             android:scaleType="fitCenter"
             android:stateListAnimator="@animator/press_sink" />
@@ -45,9 +47,9 @@
         android:id="@+id/label"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="2dp"
         android:ellipsize="end"
-        android:gravity="center_horizontal"
+        android:gravity="center"
         android:includeFontPadding="false"
         android:lines="1"
         android:textColor="@color/text"

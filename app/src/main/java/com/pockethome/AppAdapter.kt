@@ -7,12 +7,15 @@ import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.AbsListView
 import android.widget.BaseAdapter
+import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import java.io.File
 import java.security.MessageDigest
@@ -227,6 +230,8 @@ object AppRepository {
 class AppAdapter(context: Context) : BaseAdapter() {
     private val inflater = LayoutInflater.from(context)
     private val density = context.resources.displayMetrics.density
+    /** Densidade do texto (com a escala de fonte do sistema): define a altura reservada ao nome. */
+    var textDensity = density * context.resources.configuration.fontScale
     private var items: List<AppEntry> = emptyList()
 
     var iconPx = (64 * density).toInt()
@@ -294,31 +299,39 @@ class AppAdapter(context: Context) : BaseAdapter() {
         /** Moldura do ícone: é ela que cresce na seleção (o nome fica do mesmo tamanho). */
         val iconBox: View = icon.parent as View
         var boundIconPx = -1
+        var boundViewPx = -1
         var boundTextSp = -1f
         var boundShadow: Boolean? = null
-        var boundLabels: Boolean? = null
         var boundIcon: Bitmap? = null
         var boundLabel: String? = null
     }
 
     /**
-     * Espaço interno da célula para tudo caber dentro do cartão de seleção: a sombra e o
-     * aumento do ícone selecionado "vazam" para fora do ícone; o recuo de cima e a distância
-     * até o nome descontam esse vazamento (antes o ícone e o nome atravessavam a borda).
+     * Geometria fixa da célula (ver [LayoutMath]): altura, recuos, espaço do ícone e do nome só
+     * dependem do tamanho do ícone. [viewPx] é o tamanho da imagem (com sombra ela é 1,2× o
+     * ícone e preenche o espaço do ícone; sem sombra, fica no centro dele).
      */
-    private fun fitInsideCard(view: View, h: Holder, viewPx: Int) {
-        val shadow = (viewPx - iconPx) / 2
-        val grow = (iconPx * (SELECTED_SCALE - 1f) / 2f).toInt()
-        val overflow = shadow + grow
-        val d = density
-        val top = overflow + (8 * d).toInt()
-        // Sem nome, o recuo de baixo é igual ao de cima: o ícone fica no centro do cartão.
-        val bottom = if (showLabels) (10 * d).toInt() else top + (iconPx * 0.04f).toInt()
-        view.setPadding((6 * d).toInt(), top, (6 * d).toInt(), bottom)
-        h.boundLabels = showLabels
-        h.label.layoutParams = (h.label.layoutParams as ViewGroup.MarginLayoutParams).apply {
-            topMargin = overflow + (iconPx * 0.04f).toInt() + (5 * d).toInt()
+    private fun applyGeometry(view: View, h: Holder, viewPx: Int) {
+        val slot = LayoutMath.slotPx(iconPx)
+        val lp = view.layoutParams as AbsListView.LayoutParams
+        val cellH = LayoutMath.cellHeight(iconPx, density, textDensity)
+        if (lp.height != cellH) { lp.height = cellH; view.layoutParams = lp }
+        val side = (LayoutMath.PAD_SIDE_DP * density).toInt()
+        view.setPadding(side, (LayoutMath.PAD_TOP_DP * density).toInt(), side, (LayoutMath.PAD_BOTTOM_DP * density).toInt())
+        h.iconBox.layoutParams = (h.iconBox.layoutParams as LinearLayout.LayoutParams).apply { width = slot; height = slot }
+        h.icon.layoutParams = (h.icon.layoutParams as FrameLayout.LayoutParams).apply {
+            width = viewPx; height = viewPx; gravity = Gravity.CENTER; setMargins(0, 0, 0, 0)
         }
+        // Alfinete no canto do ícone (não do espaço em volta), em qualquer tamanho.
+        val inset = (slot - iconPx) / 2 - (6 * density).toInt()
+        h.pin.layoutParams = (h.pin.layoutParams as FrameLayout.LayoutParams).apply {
+            topMargin = inset; marginEnd = inset
+        }
+        h.label.layoutParams = (h.label.layoutParams as LinearLayout.LayoutParams).apply {
+            height = LayoutMath.labelPx(textDensity); topMargin = (LayoutMath.GAP_DP * density).toInt()
+        }
+        h.boundIconPx = iconPx
+        h.boundViewPx = viewPx
     }
 
     override fun getView(pos: Int, convertView: View?, parent: ViewGroup): View {
@@ -330,34 +343,20 @@ class AppAdapter(context: Context) : BaseAdapter() {
         val app = items.getOrNull(pos)
         if (app == null) {
             // Placeholder de carregamento.
-            if (h.boundIconPx != iconPx) {
-                h.icon.layoutParams = (h.icon.layoutParams as android.widget.FrameLayout.LayoutParams).apply {
-                    width = iconPx; height = iconPx; setMargins(0, 0, 0, 0)
-                }
-                fitInsideCard(view, h, iconPx)
-                h.boundIconPx = iconPx
-            }
+            if (h.boundIconPx != iconPx || h.boundViewPx != iconPx) applyGeometry(view, h, iconPx)
             h.icon.setImageResource(R.drawable.placeholder_icon)
             h.boundIcon = null
             h.label.text = ""
             h.boundLabel = null
+            h.label.visibility = if (showLabels) View.VISIBLE else View.GONE
             h.pin.visibility = View.GONE
             return view
         }
 
-        // Só mexe no layout quando algo realmente mudou (evita relayout a cada rolagem).
-        // Com sombra, a imagem é maior que o ícone: aumenta a view e usa margem negativa
-        // para o ícone continuar do mesmo tamanho e a sombra "vazar" para fora.
+        // Só mexe no layout quando o tamanho do ícone mudou (evita relayout a cada rolagem).
         val ratio = if (renderPx > 0) app.icon.width.toFloat() / renderPx else 1f
         val viewPx = (iconPx * ratio).toInt()
-        if (h.boundIconPx != viewPx || h.boundLabels != showLabels) {
-            val m = -(viewPx - iconPx) / 2
-            h.icon.layoutParams = (h.icon.layoutParams as android.widget.FrameLayout.LayoutParams).apply {
-                width = viewPx; height = viewPx; setMargins(m, m, m, m)
-            }
-            fitInsideCard(view, h, viewPx)
-            h.boundIconPx = viewPx
-        }
+        if (h.boundIconPx != iconPx || h.boundViewPx != viewPx) applyGeometry(view, h, viewPx)
         if (h.boundTextSp != textSizeSp) {
             h.label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, textSizeSp)
             h.boundTextSp = textSizeSp

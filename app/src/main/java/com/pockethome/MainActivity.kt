@@ -129,7 +129,7 @@ class MainActivity : Activity() {
         grid.setOnItemClickListener { _, _, pos, _ -> launch(pos) }
         grid.setOnItemLongClickListener { _, _, pos, _ -> appMenu(pos); true }
         // Colunas e ícones são decididos na medição da grade, já com a largura nova (ver AutoGridView).
-        grid.onSpec = { width, height, portrait -> applyGridSpec(width, height, portrait) }
+        grid.onSpec = { width, _, portrait -> applyGridSpec(width, portrait) }
         grid.onSwipe = { dir -> swipeTab(dir) }
         // Foco saiu da grade (ex.: subiu para a fileira Continuar): tira o destaque dela,
         // para não parecer que há dois itens selecionados. Voltou: destaca de novo.

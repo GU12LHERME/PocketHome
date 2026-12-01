@@ -6,34 +6,65 @@ package com.pockethome
  */
 object LayoutMath {
 
+    // ---------------------------------------------------------------- Célula da grade
+    //
+    // A célula tem tamanho FIXO, que só depende do tamanho do ícone: nomes, sombra, tamanho
+    // dos nomes, formato e papel de parede não mudam o tamanho nem a posição de nada.
+    //
+    //   recuo de cima (6 dp)
+    //   espaço do ícone = ícone × 1,2   (cabe a sombra e o aumento na seleção)
+    //   intervalo (2 dp)
+    //   espaço do nome = linha de 15 sp (o maior tamanho de nome)
+    //   recuo de baixo (8 dp)
+    //
+    // Sem nomes, o ícone fica centralizado na mesma célula.
+
+    /** Espaço do ícone em relação ao ícone (igual à imagem com sombra). */
+    const val SLOT_RATIO = IconRenderer.SHADOW_RATIO
+    const val PAD_TOP_DP = 6f
+    const val GAP_DP = 2f
+    const val PAD_BOTTOM_DP = 8f
+    const val PAD_SIDE_DP = 4f
+    /** Altura reservada ao nome: uma linha do maior tamanho (15 sp) com folga. */
+    const val LABEL_LINE_SP = 15f * 1.32f
+
+    fun slotPx(iconPx: Int) = Math.round(iconPx * SLOT_RATIO)
+    /** @param textDensity densidade do texto (densidade × escala da fonte do sistema) */
+    fun labelPx(textDensity: Float) = Math.round(LABEL_LINE_SP * textDensity)
+    fun cellHeight(iconPx: Int, density: Float, textDensity: Float) =
+        Math.round((PAD_TOP_DP + GAP_DP + PAD_BOTTOM_DP) * density) + slotPx(iconPx) + labelPx(textDensity)
+
     /** Colunas, largura de cada célula e tamanho final do ícone na grade. */
     data class GridSpec(val cols: Int, val cell: Int, val iconPx: Int)
+
+    /** Altura reservada a barra de abas, fileira de dicas e margens ao calcular a grade deitada. */
+    const val LANDSCAPE_CHROME_DP = 130f
 
     /**
      * @param chosenCols colunas escolhidas pelo usuário (0 = automático)
      * @param iconPx tamanho do ícone escolhido (Pequeno/Médio/Grande/Enorme), em px
-     * @param height altura útil da grade (deitado), como se a fileira Continuar não existisse
+     * @param screenHeight altura da tela disponível (deitado), em px. Usa a tela e não a grade:
+     *   mostrar/esconder dicas, a fileira Continuar ou a tela cheia não mudam os ícones.
      *
-     * Sombra, nomes e tamanho dos nomes NÃO entram na conta: ligar/desligar essas opções não
-     * muda o tamanho dos ícones (a conta supõe sempre o caso mais alto: com sombra e nomes médios).
+     * Só Tamanho dos ícones e Colunas mudam o tamanho do ícone. Espaço entre linhas só afasta
+     * as fileiras.
      */
     fun gridSpec(
-        width: Int, height: Int, portrait: Boolean, chosenCols: Int, iconPx: Int, density: Float,
+        width: Int, screenHeight: Int, portrait: Boolean, chosenCols: Int, iconPx: Int,
+        density: Float, textDensity: Float = density,
     ): GridSpec {
         fun dp(v: Float) = v * density
-        val minCell = iconPx + dp(20f).toInt()
+        val minCell = slotPx(iconPx) + dp(PAD_SIDE_DP * 2).toInt()
         val cols = if (chosenCols > 0) chosenCols else (width / minCell).coerceIn(3, 12)
         val cell = width / cols
-        // Muitas colunas: o ícone encolhe para caber na célula.
-        var px = minOf(iconPx, cell - dp(12f).toInt())
+        // Muitas colunas: o ícone encolhe para o espaço do ícone caber na célula.
+        var px = minOf(iconPx, ((cell - dp(PAD_SIDE_DP * 2)) / SLOT_RATIO).toInt())
         // Deitado (pouca altura): reduz os ícones na mesma proporção para caber ~2,75 fileiras
         // no tamanho Médio. É uma escala, não um teto: Pequeno/Grande/Enorme continuam diferentes.
-        if (!portrait && height > 0) {
-            // Altura de uma célula ≈ ícone × k (sombra + aumento na seleção) + recuos + nome.
-            val k = 1.32f
-            val textPx = dp(Prefs.TextSize.MEDIUM.sp * 1.35f + 5f).toInt()
-            // O espaço entre linhas NÃO entra aqui: ele afasta as fileiras, não encolhe os ícones.
-            val fit = (((height / 2.75f).toInt() - dp(18f).toInt() - textPx) / k).toInt()
+        if (!portrait && screenHeight > 0) {
+            val gridHeight = screenHeight - dp(LANDSCAPE_CHROME_DP)
+            val fixed = cellHeight(0, density, textDensity)
+            val fit = ((gridHeight / 2.75f - fixed) / SLOT_RATIO).toInt()
             val mediumPx = dp(Prefs.IconSize.MEDIUM.dp.toFloat())
             if (fit > 0 && fit < mediumPx) px = minOf(px, (iconPx * fit / mediumPx).toInt())
         }

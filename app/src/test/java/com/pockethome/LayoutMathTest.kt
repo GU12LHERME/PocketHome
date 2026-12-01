@@ -13,11 +13,12 @@ class LayoutMathTest {
     private val d = 2.30625f
     private fun icon(size: Prefs.IconSize) = (size.dp * d).toInt()
     private val landscapeW = 1920 - 2 * (8 * d).toInt()
-    private val landscapeH = 760
+    /** Altura da tela deitada no RP6 (1080 px menos a barra de status). */
+    private val landscapeScreenH = 1024
 
     private fun grid(portrait: Boolean, size: Prefs.IconSize = Prefs.IconSize.MEDIUM, cols: Int = 0) =
         LayoutMath.gridSpec(
-            width = if (portrait) 1080 else landscapeW, height = if (portrait) 1500 else landscapeH,
+            width = if (portrait) 1080 else landscapeW, screenHeight = if (portrait) 1920 else landscapeScreenH,
             portrait = portrait, chosenCols = cols, iconPx = icon(size), density = d,
         )
 
@@ -46,8 +47,25 @@ class LayoutMathTest {
 
     @Test fun landscapeFitsAboutThreeRows() {
         val g = grid(portrait = false)
-        val cellHeight = g.iconPx * 1.32f + 18 * d + (13 * 1.35f + 5) * d
-        assertTrue("cabem pelo menos 2,7 fileiras", landscapeH / cellHeight >= 2.7f)
+        val gridH = landscapeScreenH - LayoutMath.LANDSCAPE_CHROME_DP * d
+        val rows = gridH / LayoutMath.cellHeight(g.iconPx, d, d)
+        assertTrue("cabem cerca de 2,75 fileiras (veio $rows)", rows >= 2.7f)
+    }
+
+    @Test fun cellFitsIconShadowSelectionAndLargestLabel() {
+        val icon = icon(Prefs.IconSize.MEDIUM)
+        val slot = LayoutMath.slotPx(icon)
+        assertTrue("sombra cabe", slot >= (icon * IconRenderer.SHADOW_RATIO).toInt())
+        assertTrue("ícone aumentado na seleção cabe", slot >= (icon * AppAdapter.SELECTED_SCALE).toInt())
+        assertTrue("nome de 15 sp cabe", LayoutMath.labelPx(d) >= (15 * 1.17f * d).toInt())
+        assertTrue("fonte do sistema maior: espaço do nome cresce", LayoutMath.labelPx(d * 1.3f) > LayoutMath.labelPx(d))
+    }
+
+    @Test fun iconFitsColumnWidth() {
+        for (cols in 3..12) {
+            val g = grid(portrait = false, size = Prefs.IconSize.HUGE, cols = cols)
+            assertTrue("$cols colunas: espaço do ícone cabe na célula", LayoutMath.slotPx(g.iconPx) <= g.cell || g.iconPx == (28 * d).toInt())
+        }
     }
 
     @Test fun iconNeverTooSmall() {

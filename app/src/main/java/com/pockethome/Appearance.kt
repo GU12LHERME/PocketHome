@@ -45,6 +45,7 @@ internal fun MainActivity.applyAppearance() {
     dim.setBackgroundColor(Color.argb(prefs.dim.alpha, 0, 0, 0))
 
     adapter.showLabels = prefs.showLabels
+    adapter.textDensity = resources.displayMetrics.density * resources.configuration.fontScale
     adapter.textSizeSp = prefs.textSize.sp
     adapter.refreshTextParams()
     adapter.accent = accent
@@ -78,15 +79,15 @@ internal fun MainActivity.iconPx() = dp(prefs.iconSize.dp.toFloat()).toInt()
 internal fun MainActivity.layoutGrid() = grid.recomputeSpec()
 
 /** Chamado pela AutoGridView durante a medição, com a largura útil e a orientação reais. */
-internal fun MainActivity.applyGridSpec(width: Int, height: Int, portrait: Boolean) {
-    // Usa a altura como se a fileira Continuar não existisse: assim o ícone tem o mesmo
-    // tamanho em todas as abas (antes mudava ao entrar/sair da aba Todos).
-    val fullHeight = height + if (!portrait && continueRow.visibility == View.VISIBLE)
-        (continueRow.height.takeIf { it > 0 } ?: dp(60f).toInt()) else 0
+internal fun MainActivity.applyGridSpec(width: Int, portrait: Boolean) {
+    val metrics = resources.displayMetrics
     val spec = LayoutMath.gridSpec(
-        width = width, height = if (height > 0) fullHeight else 0, portrait = portrait,
+        width = width,
+        screenHeight = (resources.configuration.screenHeightDp * metrics.density).toInt(),
+        portrait = portrait,
         chosenCols = if (portrait) prefs.columnsPortrait else prefs.columnsLandscape,
-        iconPx = iconPx(), density = resources.displayMetrics.density,
+        iconPx = iconPx(), density = metrics.density,
+        textDensity = metrics.density * resources.configuration.fontScale,
     )
     val cols = spec.cols; val cell = spec.cell; val px = spec.iconPx
     Diag.layoutPasses++
