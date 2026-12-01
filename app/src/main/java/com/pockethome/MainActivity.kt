@@ -407,11 +407,13 @@ class MainActivity : Activity() {
         val cell = width / cols
         // Se o usuário pedir muitas colunas, o ícone encolhe para caber na célula.
         var px = minOf(iconPx, cell - dp(12f).toInt())
-        // Deitado (pouca altura): ícone automático um pouco menor para caber pelo menos 3 fileiras.
+        // Deitado (pouca altura): reduz os ícones na mesma proporção para caber ~3 fileiras
+        // no tamanho Médio. É uma escala, não um teto: Pequeno/Grande/Enorme continuam diferentes.
         if (!portrait && height > 0) {
             val labelSpace = if (prefs.showLabels) dp(prefs.textSize.sp + 22f).toInt() else dp(18f).toInt()
             val fit = height / 3 - labelSpace - dp(prefs.spacing.dp.toFloat()).toInt()
-            if (fit > 0) px = minOf(px, fit)
+            val mediumPx = dp(Prefs.IconSize.MEDIUM.dp.toFloat())
+            if (fit > 0 && fit < mediumPx) px = minOf(px, (iconPx * fit / mediumPx).toInt())
         }
         px = px.coerceAtLeast(dp(28f).toInt())
         Diag.layoutPasses++
