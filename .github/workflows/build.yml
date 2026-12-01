@@ -60,6 +60,9 @@ jobs:
       - name: Resumo da análise (lint e avisos do compilador)
         if: always()
         run: |
+          # Lista completa no registro do passo (para revisar os avisos sem baixar artefatos).
+          [ -f app/build/reports/lint-resumo.txt ] && cat app/build/reports/lint-resumo.txt
+          grep "^w: " gradle-build.log || true
           echo "## Lint" >> "$GITHUB_STEP_SUMMARY"
           if [ -f app/build/reports/lint-resumo.txt ]; then
             tail -n 3 app/build/reports/lint-resumo.txt >> "$GITHUB_STEP_SUMMARY"
@@ -114,11 +117,12 @@ jobs:
             sleep 6
             for k in 20 20 22 22 96 4 103 103 102 108 4 109 4 99 4 19 19 21 22 96 4; do adb shell input keyevent $k; sleep 0.6; done
             adb shell settings put system accelerometer_rotation 0
-            adb shell settings put system user_rotation 1
-            sleep 3
+            mkdir -p telas
+            shot() { sleep 2; adb shell screencap -p /sdcard/t.png && adb pull /sdcard/t.png "telas/$1.png" > /dev/null; }
+            for rot in 0 1; do adb shell settings put system user_rotation $rot; sleep 3; n=$([ $rot = 0 ] && echo em-pe || echo deitado); shot "$n-inicio"; adb shell input keyevent 108; shot "$n-menu"; adb shell input keyevent 96; shot "$n-personalizar"; adb shell input keyevent 22; adb shell input keyevent 96; shot "$n-fundo"; adb shell input keyevent 4; adb shell input keyevent 4; adb shell input keyevent 4; sleep 1; done
             adb shell settings put system user_rotation 0
             sleep 3
-            adb shell screencap -p /sdcard/tela.png && adb pull /sdcard/tela.png tela.png
+            cp telas/em-pe-inicio.png tela.png
             adb logcat -d > logcat.txt
             if grep -A6 "FATAL EXCEPTION" logcat.txt | grep -q "com.pockethome" || grep -q "ANR in com.pockethome" logcat.txt; then grep -A20 "FATAL EXCEPTION" logcat.txt; echo "::error::O launcher travou no emulador"; exit 1; fi
             adb shell pidof com.pockethome || { echo "::error::O launcher não está rodando"; exit 1; }
@@ -129,4 +133,5 @@ jobs:
           name: teste-emulador
           path: |
             tela.png
+            telas/*.png
             logcat.txt
