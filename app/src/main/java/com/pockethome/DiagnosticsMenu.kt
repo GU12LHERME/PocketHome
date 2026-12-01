@@ -86,7 +86,8 @@ internal fun MainActivity.diagnosticsMenu(focus: Int = 1) {
         AppRepository.clearAll(this); Diag.log("Diag", "cache de ícones limpo"); loadApps()
         toast("Cache limpo, recarregando ícones")
     }
-    sheet.show("Diagnóstico", rows, focus = focus, subtitle = "Ferramentas para achar bugs e lentidão", grid = true)
+    sheet.show("Diagnóstico", rows, focus = focus, subtitle = "Ferramentas para achar bugs e lentidão", grid = true,
+        reopen = { diagnosticsMenu(it) })
 }
 
 /** Texto de um relatório com Compartilhar / Copiar / Salvar / Voltar. */

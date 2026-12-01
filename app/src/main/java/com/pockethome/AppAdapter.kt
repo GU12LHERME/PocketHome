@@ -380,7 +380,6 @@ class AppAdapter(context: Context) : BaseAdapter() {
             view.contentDescription = app.label
         }
         h.pin.visibility = if (app.pinned) View.VISIBLE else View.GONE
-        if (app.pinned) h.pin.background.mutate().setTint(accent)
 
         // Nome do selecionado em branco puro; os outros um pouco mais suaves (cor não muda o texto pré-calculado).
         val on = pos == selected && highlightActive

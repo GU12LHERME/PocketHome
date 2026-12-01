@@ -63,10 +63,46 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
     /** O que foi mostrado por último, para refazer o menu ao girar a tela. */
     private class Shown(
         val title: String, val rows: List<Row>, val subtitle: String?, val footer: Row?,
-        val extra: View?, val onCancel: (() -> Unit)?, val grid: Boolean,
+        val extra: View?, val onCancel: (() -> Unit)?, val grid: Boolean, val reopen: ((Int) -> Unit)?,
     )
     private var shown: Shown? = null
     private var shownViews: List<View> = emptyList()
+
+    // ---------------------------------------------------------------- Voltar ao menu anterior
+    /** Um menu anterior: como reabri-lo e em qual item estava o foco. */
+    private class Entry(val reopen: (Int) -> Unit, val focus: Int)
+    private val backStack = ArrayDeque<Entry>()
+    private var navFrom: Entry? = null
+    private var backing = false
+    private var shownThisAction = false
+    private var reopenCurrent: ((Int) -> Unit)? = null
+
+    /**
+     * Volta ao menu anterior (B/Voltar, ou "Cancelar"/"Voltar" nos submenus).
+     * Sem menu anterior, fecha.
+     */
+    fun back() {
+        val e = backStack.removeLastOrNull() ?: run { dismiss(); return }
+        backing = true
+        try { e.reopen(e.focus) } finally { backing = false }
+    }
+
+    /** Clique numa opção: guarda este menu no histórico, caso a opção abra outro menu. */
+    private fun onRowClick(row: Row, handle: Handle) {
+        val idx = shown?.rows?.indexOf(row) ?: 0
+        navFrom = reopenCurrent?.let { Entry(it, idx.coerceAtLeast(0)) }
+        shownThisAction = false
+        if (row.closeOnClick) closeDialog()
+        row.action(handle)
+        navFrom = null
+        // A opção fechou o menu e não abriu outro (ex.: abriu um app): esquece o histórico.
+        if (row.closeOnClick && !shownThisAction) backStack.clear()
+    }
+
+    private fun reshow(s: Shown, focus: Int) {
+        (s.extra?.parent as? ViewGroup)?.removeView(s.extra)
+        show(s.title, s.rows, focus, s.subtitle, s.footer, s.extra, s.onCancel, s.grid, reopen = s.reopen)
+    }
 
     /**
      * Girou a tela com um menu aberto: refaz o menu no tamanho novo, com o foco no mesmo item
@@ -78,13 +114,23 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         if (!d.isShowing) return
         val focused = shownViews.indexOfFirst { it.hasFocus() }.coerceAtLeast(0)
         (s.extra?.parent as? ViewGroup)?.removeView(s.extra)
-        show(s.title, s.rows, focused, s.subtitle, s.footer, s.extra, s.onCancel, s.grid, animate = false)
+        val keep = navFrom
+        navFrom = null
+        show(s.title, s.rows, focused, s.subtitle, s.footer, s.extra, s.onCancel, s.grid, animate = false, reopen = s.reopen)
+        navFrom = keep
     }
 
     private var current: Dialog? = null
     private val accent get() = prefs.accent.color
 
+    /** Fecha o menu e esquece o histórico (Home, girar fora de menu, etc.). */
     fun dismiss() {
+        closeDialog()
+        backStack.clear()
+        navFrom = null
+    }
+
+    private fun closeDialog() {
         current?.setOnCancelListener(null)
         current?.dismiss()
         current = null
@@ -102,6 +148,8 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         /** Mostra as opções como cartões em grade (Personalizar, menu principal, temas). */
         grid: Boolean = false,
         animate: Boolean = true,
+        /** Como refazer este menu (com o foco num item) ao voltar para ele; sem isso, reaproveita o mesmo. */
+        reopen: ((Int) -> Unit)? = null,
     ): Dialog {
         val metrics = activity.resources.displayMetrics
         val width = if (grid) minOf(metrics.widthPixels - dp(48), dp(700)) else minOf(metrics.widthPixels - dp(48), dp(440))
@@ -145,10 +193,15 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         )
         val height = minOf(card.measuredHeight, maxH)
 
-        dismiss()
+        closeDialog()
         pressedHere.clear()
-        shown = Shown(title, rows, subtitle, footer, extra, onCancel, grid)
+        if (!backing) navFrom?.let { backStack.addLast(it) }
+        navFrom = null
+        shownThisAction = true
+        val now = Shown(title, rows, subtitle, footer, extra, onCancel, grid, reopen)
+        shown = now
         shownViews = rowViews
+        reopenCurrent = reopen ?: { f -> reshow(now, f) }
         val dialog = Dialog(activity, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar)
         dialog.setContentView(card)
         dialog.window?.apply {
@@ -157,7 +210,11 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
             // Sem desfoque atrás: em alguns aparelhos ele deixa a abertura do menu lenta.
             setDimAmount(0.65f)
         }
-        dialog.setOnCancelListener { onCancel?.invoke() }
+        // B/Voltar: menu anterior, se houver; senão fecha (e roda o onCancel, se houver).
+        dialog.setOnCancelListener {
+            current = null
+            if (backStack.isNotEmpty()) back() else onCancel?.invoke()
+        }
         dialog.setOnDismissListener { if (current === dialog || current == null) Diag.menuOpen = false }
         dialog.setOnKeyListener { d, keyCode, event -> handleKey(d, keyCode, event) }
         // A tela pode ter fechado enquanto algo carregava em segundo plano: não abre o menu.
@@ -261,10 +318,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
 
     private fun header(title: String, subtitle: String?) = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(16), dp(10), dp(16), dp(6))
-        addView(View(activity).apply {
-            background = GradientDrawable().apply { cornerRadius = dp(2).toFloat(); setColor(accent) }
-        }, LinearLayout.LayoutParams(dp(24), dp(3)).apply { bottomMargin = dp(8) })
+        setPadding(dp(16), dp(14), dp(16), dp(6))
         addView(TextView(activity).apply {
             text = title
             setTextColor(Color.WHITE)
@@ -367,10 +421,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
             })
         }
         val handle = Handle(row, valueView, checkView, switch)
-        tile.setOnClickListener {
-            if (row.closeOnClick) dismiss()
-            row.action(handle)
-        }
+        tile.setOnClickListener { onRowClick(row, handle) }
         return tile
     }
 
@@ -466,10 +517,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
             switch?.let { addView(it) }
         }
         val handle = Handle(row, valueView, checkView, switch)
-        view.setOnClickListener {
-            if (row.closeOnClick) dismiss()
-            row.action(handle)
-        }
+        view.setOnClickListener { onRowClick(row, handle) }
         return view
     }
 

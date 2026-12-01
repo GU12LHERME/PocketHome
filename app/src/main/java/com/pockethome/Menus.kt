@@ -60,9 +60,8 @@ internal fun MainActivity.tabsDialog(index: Int) {
         },
         subtitle = "Abas sem apps não aparecem. \"Todos\" sempre aparece.",
         footer = MenuSheet.Row(getString(R.string.done)) {
-            prefs.hiddenTabs = hidden; refreshGrid(); customizeMenu(index)
+            prefs.hiddenTabs = hidden; refreshGrid(); sheet.back()
         },
-        onCancel = { customizeMenu(index) },
     )
 }
 
@@ -98,11 +97,10 @@ internal fun MainActivity.hiddenAppsDialog() {
     )
 }
 
-internal fun MainActivity.launcherMenu() {
+internal fun MainActivity.launcherMenu(focus: Int = 0) {
     val hiddenCount = prefs.hidden.size
     val rows = buildList {
         add(MenuSheet.Row(getString(R.string.customize), submenu = true, icon = R.drawable.ic_m_tune) { customizeMenu() })
-        add(MenuSheet.Row("Restaurar padrão", danger = true, submenu = true, icon = R.drawable.ic_m_reset) { resetDialog() })
         add(MenuSheet.Row("Guia de controles", submenu = true, icon = R.drawable.ic_m_gamepad) { showGuide(firstRun = false) })
         add(MenuSheet.Row(getString(R.string.choose_wallpaper), icon = R.drawable.ic_m_image) { pickWallpaper() })
         if (prefs.wallpaperUri != null) add(MenuSheet.Row(getString(R.string.remove_wallpaper), icon = R.drawable.ic_m_image) { removeWallpaper() })
@@ -115,8 +113,10 @@ internal fun MainActivity.launcherMenu() {
         add(MenuSheet.Row(getString(R.string.android_settings), icon = R.drawable.ic_settings) { startSafely(Intent(Settings.ACTION_SETTINGS)) })
         add(MenuSheet.Row("Diagnóstico", value = if (Diag.hasCrash) "erro salvo" else null,
             submenu = true, icon = R.drawable.ic_m_pulse) { diagnosticsMenu() })
+        add(MenuSheet.Row("Restaurar padrão", danger = true, submenu = true, icon = R.drawable.ic_m_reset) { resetDialog() })
     }
-    sheet.show(getString(R.string.app_name), rows, subtitle = "Versão ${versionName()}", grid = true)
+    sheet.show(getString(R.string.app_name), rows, focus = focus, subtitle = "Versão ${versionName()}", grid = true,
+        reopen = { launcherMenu(it) })
 }
 
 internal fun MainActivity.versionName(): String =
@@ -189,7 +189,7 @@ internal fun MainActivity.customizeMenu(focus: Int = 1) {
     toggleRow("Dicas dos botões (tela deitada)", R.drawable.ic_m_hint, { prefs.showHints }) { prefs.showHints = it }
     toggleRow("Tela cheia", R.drawable.ic_m_fullscreen, { prefs.fullscreen }) { prefs.fullscreen = it; applyFullscreen() }
 
-    sheet.show(getString(R.string.customize), rows, focus = focus, grid = true)
+    sheet.show(getString(R.string.customize), rows, focus = focus, grid = true, reopen = { customizeMenu(it) })
 }
 
 /** Temas prontos, com prévia do fundo e da cor de destaque. */
@@ -201,12 +201,11 @@ internal fun MainActivity.themesDialog(index: Int) {
         themes.map { t ->
             MenuSheet.Row(t.label, value = t.background.label, checked = t == current,
                 swatch = intArrayOf(t.background.top, t.background.bottom, t.accent.color)) {
-                prefs.applyTheme(t); applyAppearance(); customizeMenu(index)
+                prefs.applyTheme(t); applyAppearance(); sheet.back()
             }
         },
         focus = themes.indexOf(current).coerceAtLeast(0),
         subtitle = "Fundo, cor de destaque e fundo dinâmico de uma vez. Dá para ajustar cada um depois.",
-        onCancel = { customizeMenu(index) },
         grid = true,
     )
 }
@@ -217,26 +216,24 @@ internal fun MainActivity.resetDialog() {
         "Restaurar padrão",
         listOf(
             MenuSheet.Row("Restaurar a aparência", icon = R.drawable.ic_m_palette) {
-                resetAppearanceNow(); toast("Aparência restaurada"); launcherMenu()
+                resetAppearanceNow(); toast("Aparência restaurada"); sheet.back()
             },
             MenuSheet.Row("Restaurar tudo", danger = true, submenu = true, icon = R.drawable.ic_m_delete) {
                 sheet.show(
                     "Apagar tudo?",
                     listOf(
                         MenuSheet.Row("Apagar tudo", danger = true, icon = R.drawable.ic_m_delete) { resetEverythingNow() },
-                        MenuSheet.Row("Cancelar") { resetDialog() },
+                        MenuSheet.Row("Cancelar") { sheet.back() },
                     ),
                     focus = 1,
                     subtitle = "Volta o PocketHome ao estado de recém-instalado: apaga fixados, ocultos, nomes, " +
                         "categorias escolhidas, histórico de uso, papel de parede e todas as configurações. Não dá para desfazer.",
-                    onCancel = { resetDialog() },
                 )
             },
-            MenuSheet.Row("Cancelar") { launcherMenu() },
+            MenuSheet.Row("Cancelar") { sheet.back() },
         ),
         subtitle = "Aparência: cores, fundo, papel de parede, ícones, grade, abas e controles. " +
             "Seus apps fixados, ocultos, nomes e categorias continuam.",
-        onCancel = { launcherMenu() },
     )
 }
 
@@ -276,11 +273,10 @@ internal fun <T> MainActivity.choose(
         title,
         options.map { opt ->
             MenuSheet.Row(label(opt), checked = opt == current, swatch = swatch?.invoke(opt)) {
-                set(opt); applyAppearance(); customizeMenu(index)
+                set(opt); applyAppearance(); sheet.back()
             }
         },
         focus = options.indexOf(current),
-        onCancel = { customizeMenu(index) },
         // Cores e fundos ficam melhores como cartões com prévia.
         grid = swatch != null,
     )

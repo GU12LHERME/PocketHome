@@ -23,13 +23,21 @@
             android:scaleType="fitCenter"
             android:stateListAnimator="@animator/press_sink" />
 
-        <!-- Marca de app fixado -->
-        <View
+        <!-- Marca de app fixado: alfinete 📌 -->
+        <TextView
             android:id="@+id/pin"
-            android:layout_width="12dp"
-            android:layout_height="12dp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
             android:layout_gravity="top|end"
-            android:background="@drawable/pin_dot"
+            android:layout_marginTop="-6dp"
+            android:layout_marginEnd="-6dp"
+            android:importantForAccessibility="no"
+            android:includeFontPadding="false"
+            android:shadowColor="#AA000000"
+            android:shadowDy="1"
+            android:shadowRadius="3"
+            android:text="📌"
+            android:textSize="16sp"
             android:visibility="gone" />
     </FrameLayout>
 
