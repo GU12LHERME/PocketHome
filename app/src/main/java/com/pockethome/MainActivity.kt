@@ -121,6 +121,8 @@ class MainActivity : Activity() {
         hints = findViewById(R.id.hints)
         // Toque: engrenagem abre o menu; tocar e segurar abre direto a personalização.
         findViewById<View>(R.id.settings).apply {
+            // Só toque: pelo controle o menu abre com START (e o foco nunca para na engrenagem).
+            focusable = View.NOT_FOCUSABLE
             setOnClickListener { launcherMenu() }
             setOnLongClickListener { customizeMenu(); true }
         }
@@ -351,6 +353,22 @@ class MainActivity : Activity() {
         if (stray != null && stray !== grid && stray !== tabs && stray.tag !is AppEntry) {
             // Esse aperto só traz o foco de volta; não abre nada.
             if (event.action == KeyEvent.ACTION_DOWN) grid.requestFocus()
+            return true
+        }
+        // ↑ na primeira fileira: vai direto para a barra de abas (ou para a fileira Continuar),
+        // sem a busca de foco do Android, que podia passar pelo item errado no caminho.
+        if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP && currentFocus === grid &&
+            grid.selectedItemPosition in 0 until grid.numColumns.coerceAtLeast(1)) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                if (continueRow.visibility == View.VISIBLE && continueItems.childCount > 0) {
+                    val col = grid.selectedItemPosition.coerceAtMost(continueItems.childCount - 1)
+                    continueItems.getChildAt(col).requestFocus()
+                } else tabs.requestFocus()
+            }
+            return true
+        }
+        if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP && currentFocus?.tag is AppEntry) {
+            if (event.action == KeyEvent.ACTION_DOWN) tabs.requestFocus()
             return true
         }
         val confirm = KeyEvent.KEYCODE_BUTTON_A

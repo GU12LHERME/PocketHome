@@ -200,10 +200,12 @@ internal fun MainActivity.handleTabsKey(e: KeyEvent): Boolean {
     return when (e.keyCode) {
         KeyEvent.KEYCODE_DPAD_LEFT -> { onPress(e, repeat = true) { switchTab(-1, keepTabsFocus = true) }; true }
         KeyEvent.KEYCODE_DPAD_RIGHT -> { onPress(e, repeat = true) { switchTab(+1, keepTabsFocus = true) }; true }
-        confirm, cancel, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+        // ↓, A, B: volta para o app que estava selecionado (direto, sem a busca de foco do Android).
+        KeyEvent.KEYCODE_DPAD_DOWN, confirm, cancel, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
             onPress(e) { focusContent() }; true
         }
+        KeyEvent.KEYCODE_DPAD_UP -> true // já está no topo
         KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y -> true // sem app selecionado aqui
-        else -> false // ↓, L1/R1, START, SELECT seguem normais
+        else -> false // L1/R1, START, SELECT seguem normais
     }
 }

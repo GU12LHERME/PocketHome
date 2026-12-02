@@ -44,6 +44,15 @@ class AutoGridView @JvmOverloads constructor(
      * no app são cancelados e a grade acompanha o dedo; ao soltar, troca de aba ou volta ao lugar.
      * A rolagem vertical continua normal.
      */
+    /**
+     * Ao receber o foco, mantém o app que já estava selecionado. Sem isso o GridView escolhe o
+     * item "mais perto" da view que tinha o foco antes (a barra de abas inteira), e por um
+     * instante destacava outro app (ex.: o último da primeira fileira).
+     */
+    override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: android.graphics.Rect?) {
+        super.onFocusChanged(gainFocus, direction, null)
+    }
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (onSwipe == null) return super.dispatchTouchEvent(ev)
         when (ev.actionMasked) {
