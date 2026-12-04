@@ -18,7 +18,8 @@ Launcher simples em grade para o **Retroid Pocket 6**, feito para ser usado só 
 | SELECT (ou segurar a engrenagem) | Personalizar |
 | L1 / R1 (ou deslizar o dedo para o lado) | Trocar de aba (categorias) |
 | Direcional ↑ na primeira linha | Vai para a barra de abas (←/→ trocam, A ou ↓ voltam) |
-| L2 / R2 | Pular uma tela de ícones |
+| ↑ na primeira linha de um menu | Foca Voltar/Fechar; ←/→ alternam, A confirma e ↓ retorna à opção |
+| Voltar / Fechar (no topo) | Volta um menu (quando houver) / fecha todos os menus; também funciona por toque |
 
 ## Personalização
 
@@ -104,3 +105,12 @@ A cada versão, o GitHub:
 
 Link direto, sempre da versão mais nova:
 https://github.com/GU12LHERME/PocketHome/releases/latest/download/PocketHome.apk
+
+## Lançamento oficial
+
+Push e pull request executam build, testes, lint e emulador, sem publicar. Para lançar, acione
+manualmente o workflow na `main` e marque **Publicar a versão oficial após os testes**.
+A publicação só ocorre com todos os testes verdes. O APK distribuído precisa corresponder
+à assinatura da versão oficial 3.0.1 e ter `versionCode` superior ao dela; respeite também
+o código da versão já instalada ou publicada. Não use o APK de preview para atualizar o
+launcher oficial.

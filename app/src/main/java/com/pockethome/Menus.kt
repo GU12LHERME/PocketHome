@@ -117,7 +117,7 @@ internal fun MainActivity.launcherMenu(focus: Int = 1) {
         add(MenuSheet.Row(getString(R.string.reset), danger = true, submenu = true, icon = R.drawable.ic_m_reset) { resetDialog() })
     }
     sheet.show(getString(R.string.app_name), rows, focus = focus, subtitle = "Versão ${versionName()}", grid = true,
-        reopen = { launcherMenu(it) })
+        reopen = { launcherMenu(it) }, compactSettings = true)
 }
 
 internal fun MainActivity.versionName(): String =
@@ -178,7 +178,8 @@ internal fun MainActivity.customizeMenu(focus: Int = 0) {
     val rows = CustomSection.entries.map { sec ->
         MenuSheet.Row(getString(sec.title), value = summary(sec), submenu = true, icon = sec.icon) { customizeSection(sec) }
     }
-    sheet.show(getString(R.string.customize), rows, focus = focus, grid = true, reopen = { customizeMenu(it) })
+    sheet.show(getString(R.string.customize), rows, focus = focus, grid = true,
+        reopen = { customizeMenu(it) }, compactSettings = true)
 }
 
 /** As opções de um grupo de Personalizar. */
@@ -395,7 +396,7 @@ internal fun MainActivity.showGuide() {
         Triple(R.drawable.ic_m_info, "X mostra as opções", "Fixar, renomear, categoria… (ou segure o dedo)"),
         Triple(R.drawable.ic_m_tabs, "L1 / R1 trocam de aba", "Ou deslize o dedo para o lado"),
         Triple(R.drawable.ic_m_sort, "↑ vai para as abas", "Na barra, ←/→ trocam e $c volta"),
-        Triple(R.drawable.ic_m_columns, "L2 / R2 pulam uma tela", "Para listas longas"),
+        Triple(R.drawable.ic_m_tune, "Voltar e fechar menus", "↑ na primeira linha, ←/→ e A; por toque também"),
         Triple(R.drawable.ic_m_tune, "START abre o menu", "Ou toque na engrenagem"),
         Triple(R.drawable.ic_m_palette, "SELECT personaliza", "Temas, ícones, grade, fundo animado"),
         Triple(R.drawable.ic_m_recent, "Continuar", "Os últimos apps abertos ficam no topo de Todos"),
@@ -404,7 +405,6 @@ internal fun MainActivity.showGuide() {
         getString(R.string.guide),
         tips.map { (icon, title, sub) -> MenuSheet.Row(title, value = sub, icon = icon, closeOnClick = false) },
         subtitle = "Um resumo rápido. Este guia fica em Menu → ${getString(R.string.guide)}.",
-        footer = MenuSheet.Row(getString(R.string.close)) { sheet.back() },
         grid = true,
     )
 }

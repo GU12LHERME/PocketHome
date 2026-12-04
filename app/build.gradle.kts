@@ -17,7 +17,7 @@ android {
         minSdk = 29
         targetSdk = 36
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "3.0.1"
+        versionName = "3.0.7"
     }
 
     signingConfigs {
@@ -40,10 +40,10 @@ android {
         }
     }
 
-    // Análise estática (lint) em todo build do CI. Não bloqueia; o relatório vai nos artefatos.
+    // Bloqueia erros de lint; os relatórios ficam disponíveis nos artefatos do CI.
     lint {
-        abortOnError = false
-        checkReleaseBuilds = false
+        abortOnError = true
+        checkReleaseBuilds = true
         htmlReport = true
         textReport = true
         textOutput = file("build/reports/lint-resumo.txt")

@@ -265,23 +265,8 @@ internal fun MainActivity.setAmbient(target: Int) {
     ambientColor = target
 }
 
-/**
- * Desenha o launcher também atrás das barras do sistema (no Android 15+ já é assim).
- * Sem isso, no Android 13 do RP6 as barras ficavam com outra cor. O conteúdo continua
- * fora das barras pelo recuo (fitsSystemWindows) do layout.
- */
-internal fun MainActivity.enableEdgeToEdge() {
-    // Necessário até o Android 14 (no 15+ já é o padrão, por isso o aviso de "obsoleto").
-    @Suppress("DEPRECATION")
-    if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
-    @Suppress("DEPRECATION")
-    window.statusBarColor = Color.TRANSPARENT
-    @Suppress("DEPRECATION")
-    window.navigationBarColor = Color.TRANSPARENT
-    window.isNavigationBarContrastEnforced = false
-    @Suppress("DEPRECATION")
-    window.isStatusBarContrastEnforced = false
-}
+/** A tela inicial deixa o fundo do tema aparecer atrás das barras do Android. */
+internal fun MainActivity.enableEdgeToEdge() = window.useTransparentSystemBars()
 
 internal fun MainActivity.applyFullscreen() {
     val full = prefs.fullscreen

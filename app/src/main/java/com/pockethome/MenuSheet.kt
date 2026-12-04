@@ -2,6 +2,7 @@ package com.pockethome
 
 import android.app.Activity
 import android.app.Dialog
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
@@ -14,8 +15,10 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
+import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -70,6 +73,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
     private class Shown(
         val title: String, val rows: List<Row>, val subtitle: String?, val footer: Row?,
         val extra: View?, val onCancel: (() -> Unit)?, val grid: Boolean, val reopen: ((Int) -> Unit)?,
+        val compactSettings: Boolean,
     )
     private var shown: Shown? = null
     private var shownViews: List<View> = emptyList()
@@ -81,6 +85,15 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
     private var navFrom: Entry? = null
     /** Origem de uma ação [Row.async] ainda em andamento: vira o "voltar" do menu que ela abrir. */
     private var pendingNav: Entry? = null
+    private var pendingResult: Any? = null
+
+    /** Resultado de relatório só abre janela se a ação que o pediu ainda estiver ativa. */
+    fun <T> guardAsyncResult(deliver: (T) -> Unit): (T) -> Unit {
+        val request = pendingResult
+        return { result ->
+            if (request != null && pendingResult === request && current?.isShowing == true) deliver(result)
+        }
+    }
     private var backing = false
     private var shownThisAction = false
     private var reopenCurrent: ((Int) -> Unit)? = null
@@ -100,6 +113,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         val idx = shown?.rows?.indexOf(row) ?: 0
         navFrom = reopenCurrent?.let { Entry(it, idx.coerceAtLeast(0)) }
         shownThisAction = false
+        pendingResult = if (row.async) Any() else null
         // A janela só fecha depois da ação, e só se ela não abriu outro menu: ir de um menu para
         // outro troca o conteúdo da mesma janela (fechar e abrir outra fazia a tela piscar escuro).
         row.action(handle)
@@ -112,7 +126,8 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
 
     private fun reshow(s: Shown, focus: Int) {
         (s.extra?.parent as? ViewGroup)?.removeView(s.extra)
-        show(s.title, s.rows, focus, s.subtitle, s.footer, s.extra, s.onCancel, s.grid, reopen = s.reopen)
+        show(s.title, s.rows, focus, s.subtitle, s.footer, s.extra, s.onCancel, s.grid, reopen = s.reopen,
+            compactSettings = s.compactSettings)
     }
 
     /**
@@ -127,9 +142,11 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         (s.extra?.parent as? ViewGroup)?.removeView(s.extra)
         val keep = navFrom
         val keepPending = pendingNav
+        val keepResult = pendingResult
         navFrom = null; pendingNav = null
-        show(s.title, s.rows, focused, s.subtitle, s.footer, s.extra, s.onCancel, s.grid, animate = false, reopen = s.reopen)
-        navFrom = keep; pendingNav = keepPending
+        show(s.title, s.rows, focused, s.subtitle, s.footer, s.extra, s.onCancel, s.grid, animate = false,
+            reopen = s.reopen, compactSettings = s.compactSettings)
+        navFrom = keep; pendingNav = keepPending; pendingResult = keepResult
     }
 
     private var current: Dialog? = null
@@ -175,6 +192,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         current = null
         shown = null
         pendingNav = null
+        pendingResult = null
     }
 
     fun show(
@@ -192,17 +210,36 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         reopen: ((Int) -> Unit)? = null,
         /** Atualiza o menu atual no lugar (ex.: uma opção mostrou/escondeu outras): não cria "voltar". */
         replace: Boolean = false,
+        /** Painel principal e Personalizar podem compactar o layout em paisagem. */
+        compactSettings: Boolean = false,
     ): Dialog {
+        val previous = if (!backing && !replace) navFrom ?: pendingNav else null
+        val canGoBack = backStack.isNotEmpty() || previous != null
         val metrics = activity.resources.displayMetrics
-        val width = if (grid) minOf(metrics.widthPixels - dp(48), dp(700)) else minOf(metrics.widthPixels - dp(48), dp(440))
+        val availableWidth = (metrics.widthPixels - dp(48)).coerceAtLeast(1)
+        val config = activity.resources.configuration
+        val compact = compactSettings && grid && config.orientation == Configuration.ORIENTATION_LANDSCAPE &&
+            config.fontScale <= 1.15f && availableWidth >= dp(640)
+        val width = minOf(availableWidth, dp(if (compact) 660 else if (grid) 700 else 440))
         val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        val rowViews: List<View> = if (grid) buildGrid(rows, list, width) else rows.map { row -> buildRow(row).also(list::addView) }
+        val rowViews: List<View> = if (grid) buildGrid(rows, list, width, compact)
+            else rows.map { row -> buildRow(row).also(list::addView) }
 
         val scroll = ScrollView(activity).apply {
             isVerticalScrollBarEnabled = false
             isFillViewport = false
             addView(list)
         }
+
+        val footerView = footer?.let(::buildRow)
+        val headerButtons = ArrayList<Button>(2)
+        val firstRowItem = rowViews.firstOrNull { it.isFocusable }
+        val entryViews = when {
+            firstRowItem == null -> listOfNotNull(footerView)
+            grid -> rowViews.filter { it.isFocusable && it.parent === firstRowItem.parent }
+            else -> listOf(firstRowItem)
+        }
+        val headerFocus = HeaderFocus(headerButtons, entryViews)
 
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -215,20 +252,23 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
                 alpha = 0xF7
                 setStroke(dp(1), Color.argb(0x40, Color.red(accent), Color.green(accent), Color.blue(accent)))
             }
-            addView(header(title, subtitle))
+            addView(header(title, subtitle, headerButtons, if (canGoBack) ::back else null) {
+                dismiss()
+                onCancel?.invoke()
+            })
             extra?.let { addView(it) }
             addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-            footer?.let { f ->
+            footerView?.let { view ->
                 addView(View(activity).apply { setBackgroundColor(0x1FFFFFFF) },
                     LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
                         setMargins(dp(12), dp(6), dp(12), dp(6))
                     })
-                addView(buildRow(f))
+                addView(view)
             }
         }
 
-        // Altura limitada a ~80% da tela; a lista rola se não couber.
-        val maxH = (metrics.heightPixels * 0.8f).toInt()
+        // Preserva o ScrollView quando a janela segura não comporta todos os cartões.
+        val maxH = (metrics.heightPixels * if (compact) 0.74f else 0.8f).toInt()
         card.measure(
             View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(maxH, View.MeasureSpec.AT_MOST),
@@ -241,15 +281,19 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         // topo em vez de se recentralizar (antes ele "pulava" para cima e para baixo).
         val prevCard = (reuse as? SheetDialog)?.card
         val prevHost = prevCard?.parent as? View
-        val anchorTop = if (replace && prevCard != null && prevHost != null && prevCard.isLaidOut &&
-            prevCard.top + height <= prevHost.height) prevCard.top else -1
+        val anchorTop = if (replace && prevCard != null && prevHost != null && prevCard.isLaidOut) {
+            val top = prevCard.top - prevHost.paddingTop
+            val available = prevHost.height - prevHost.paddingTop - prevHost.paddingBottom
+            if (top >= 0 && top + height <= available) top else -1
+        } else -1
         if (reuse == null) closeDialog()
         pressedHere.clear()
-        if (!backing && !replace) (navFrom ?: pendingNav)?.let { backStack.addLast(it) }
+        previous?.let { backStack.addLast(it) }
         navFrom = null
         pendingNav = null
+        pendingResult = null
         shownThisAction = true
-        val now = Shown(title, rows, subtitle, footer, extra, onCancel, grid, reopen)
+        val now = Shown(title, rows, subtitle, footer, extra, onCancel, grid, reopen, compactSettings)
         shown = now
         shownViews = rowViews
         reopenCurrent = reopen ?: { f -> reshow(now, f) }
@@ -269,6 +313,10 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         val host = FrameLayout(activity).apply {
             focusable = View.NOT_FOCUSABLE
             setOnClickListener { dialog.cancel() } // tocar fora do cartão: volta / fecha
+            // O fundo do host cobre a janela inteira, inclusive o recuo das barras.
+            // O mesmo véu translúcido deixa o gradiente do tema contínuo de ponta a ponta.
+            setBackgroundColor(MENU_SCRIM)
+            applyMenuInsets()
             addView(card, FrameLayout.LayoutParams(width, height, Gravity.CENTER).apply {
                 if (anchorTop >= 0) { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; topMargin = anchorTop }
             })
@@ -281,16 +329,22 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
             setWindowAnimations(0)
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            // Sem desfoque atrás: em alguns aparelhos ele deixa a abertura do menu lenta.
-            setDimAmount(0.65f)
+            if (reuse == null) {
+                useTransparentSystemBars()
+                // Uma única camada escurece o fundo para não sombrear duas vezes.
+                clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            }
         }
         // B/Voltar: menu anterior, se houver; senão fecha (e roda o onCancel, se houver).
         dialog.setOnCancelListener {
             current = null
+            pendingResult = null
             if (backStack.isNotEmpty()) back() else onCancel?.invoke()
         }
         dialog.setOnDismissListener { if (current === dialog || current == null) Diag.menuOpen = false }
-        dialog.setOnKeyListener { d, keyCode, event -> handleKey(d, keyCode, event) }
+        dialog.setOnKeyListener { d, keyCode, event ->
+            headerFocus.handle(dialog.currentFocus, event) || handleKey(d, keyCode, event)
+        }
         // A tela pode ter fechado enquanto algo carregava em segundo plano: não abre o menu.
         if (reuse == null) {
             if (activity.isFinishing || activity.isDestroyed) return dialog
@@ -321,7 +375,9 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         // Foca a linha pedida (ou a próxima clicável, se for um título de seção).
         val target = (focus.coerceAtLeast(0) until rowViews.size).firstOrNull { !rows[it].header }
             ?: rowViews.indices.firstOrNull { !rows[it].header }
-        if (extra != null) extra.requestFocus() else target?.let { rowViews[it] }?.let { v ->
+        if (extra != null) extra.requestFocus()
+        else if (target == null) (footerView ?: headerButtons.first()).requestFocus()
+        else rowViews[target].let { v ->
             v.requestFocus()
             scroll.post {
                 // Posição do item dentro da lista (nos cartões em grade, soma a linha onde ele está).
@@ -332,6 +388,22 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
             }
         }
         return dialog
+    }
+
+    private fun FrameLayout.applyMenuInsets() {
+        if (Build.VERSION.SDK_INT < 30) {
+            fitsSystemWindows = true
+            return
+        }
+        setOnApplyWindowInsetsListener { view, insets ->
+            val safe = insets.getInsets(WindowInsets.Type.systemBars() or
+                WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+            if (view.paddingLeft != safe.left || view.paddingTop != safe.top ||
+                view.paddingRight != safe.right || view.paddingBottom != safe.bottom) {
+                view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+            }
+            insets
+        }
     }
 
     /** Campo de texto (para renomear apps). */
@@ -395,15 +467,32 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
 
     // ------------------------------------------------------------------ Construção
 
-    private fun header(title: String, subtitle: String?) = LinearLayout(activity).apply {
+    private fun header(
+        title: String, subtitle: String?, buttons: MutableList<Button>,
+        onBack: (() -> Unit)?, onClose: () -> Unit,
+    ) = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(16), dp(14), dp(16), dp(6))
-        addView(TextView(activity).apply {
-            text = title
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        })
+        setPadding(dp(16), dp(4), dp(8), dp(6))
+        addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(TextView(activity).apply {
+                text = title
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(8)
+            })
+            if (onBack != null) {
+                val back = headerButton(R.string.back, onBack)
+                buttons.add(back)
+                addView(back, headerButtonParams())
+            }
+            val close = headerButton(R.string.close, onClose)
+            buttons.add(close)
+            addView(close, headerButtonParams())
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         if (subtitle != null) addView(TextView(activity).apply {
             text = subtitle
             setTextColor(0x99FFFFFF.toInt())
@@ -412,8 +501,52 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         })
     }
 
+    private fun headerButton(label: Int, onTap: () -> Unit) =
+        Button(activity, null, android.R.attr.borderlessButtonStyle).apply {
+            setText(label)
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            isFocusable = true
+            isFocusableInTouchMode = false
+            background = tileBackground()
+            setOnClickListener { onTap() }
+        }
+
+    private fun headerButtonParams() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)).apply {
+        marginStart = dp(4)
+    }
+
+    /** Liga a primeira linha ao cabeçalho sem mudar a busca de foco nas outras linhas. */
+    private class HeaderFocus(private val buttons: List<Button>, private val entryViews: List<View>) {
+        private var returnView: View? = null
+
+        fun handle(focus: View?, event: KeyEvent): Boolean {
+            val key = event.keyCode
+            val idx = buttons.indexOfFirst { it === focus }
+            if (idx < 0) {
+                if (key != KeyEvent.KEYCODE_DPAD_UP || !entryViews.any { it === focus }) return false
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    returnView = focus
+                    buttons.first().requestFocus()
+                }
+                return true
+            }
+
+            val step = if (buttons[idx].layoutDirection == View.LAYOUT_DIRECTION_RTL) -1 else 1
+            val next = when (key) {
+                KeyEvent.KEYCODE_DPAD_UP -> return true
+                KeyEvent.KEYCODE_DPAD_LEFT -> buttons.getOrNull(idx - step)
+                KeyEvent.KEYCODE_DPAD_RIGHT -> buttons.getOrNull(idx + step)
+                KeyEvent.KEYCODE_DPAD_DOWN -> returnView ?: entryViews.firstOrNull() ?: return false
+                else -> return false // A, B, START e SELECT seguem o tratamento existente.
+            }
+            if (event.action == KeyEvent.ACTION_DOWN) next?.requestFocus()
+            return true
+        }
+    }
+
     /** Cartões em colunas; títulos de seção ocupam a linha toda. Devolve uma view por item (na ordem). */
-    private fun buildGrid(rows: List<Row>, into: LinearLayout, width: Int): List<View> {
+    private fun buildGrid(rows: List<Row>, into: LinearLayout, width: Int, compact: Boolean): List<View> {
         val widthDp = width / activity.resources.displayMetrics.density
         val cols = when { widthDp >= 640 -> 4; widthDp >= 460 -> 3; else -> 2 }
         val views = ArrayList<View>(rows.size)
@@ -426,6 +559,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
             if (row.header) {
                 flush()
                 val h = buildRow(row)
+                if (compact) h.setPadding(h.paddingLeft, dp(8), h.paddingRight, dp(3))
                 into.addView(h); views += h
                 continue
             }
@@ -436,7 +570,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
                 }
                 into.addView(line)
             }
-            val tile = buildTile(row)
+            val tile = buildTile(row, compact)
             line!!.addView(tile, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
                 setMargins(dp(3), dp(3), dp(3), dp(3))
             })
@@ -448,7 +582,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
     }
 
     /** Um cartão da grade: ícone (ou prévia de cor), título e valor atual. */
-    private fun buildTile(row: Row): View {
+    private fun buildTile(row: Row, compact: Boolean): View {
         val iconView = ImageView(activity).apply {
             if (row.swatch != null) {
                 background = swatchDrawable(row.swatch)
@@ -487,21 +621,23 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         val top = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(iconView, LinearLayout.LayoutParams(dp(32), dp(32)))
+            val iconSize = dp(if (compact) 28 else 32)
+            addView(iconView, LinearLayout.LayoutParams(iconSize, iconSize))
             addView(View(activity), LinearLayout.LayoutParams(0, 1, 1f))
             addView(checkView, LinearLayout.LayoutParams(dp(22), dp(22)))
             switch?.let { addView(it) }
         }
         val tile = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            minimumHeight = dp(78)
-            setPadding(dp(12), dp(10), dp(10), dp(10))
+            minimumHeight = dp(if (compact) 70 else 78)
+            val vertical = dp(if (compact) 7 else 10)
+            setPadding(dp(12), vertical, dp(10), vertical)
             isFocusable = true
             isClickable = true
             background = tileBackground()
             addView(top)
             addView(title, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(8)
+                topMargin = dp(if (compact) 5 else 8)
             })
             addView(valueView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = dp(2)
@@ -668,6 +804,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
     ).toInt()
 
     companion object {
+        private const val MENU_SCRIM = -0x67000000 // 60% de preto, sem faixa opaca.
         private const val ZOOM_FROM = 0.92f
         private const val OPEN_MS = 180L
         private const val CLOSE_MS = 110L

@@ -248,7 +248,8 @@ class MainActivity : Activity() {
     }
 
     internal fun <T> onWorker(work: () -> T, done: (T) -> Unit) {
-        worker.execute { val r = work(); main.post { done(r) } }
+        val deliver = sheet.guardAsyncResult(done)
+        worker.execute { val r = work(); main.post { deliver(r) } }
     }
 
     override fun onDestroy() {
@@ -346,6 +347,8 @@ class MainActivity : Activity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (keyTester.active) return keyTester.onKey(event)
+        // Gatilhos não navegam na tela inicial (nem no pressionar, nem no soltar).
+        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_L2 || event.keyCode == KeyEvent.KEYCODE_BUTTON_R2) return true
         // O foco do controle fica só na grade e na fileira Continuar. Se algo mais pegou o foco
         // (ex.: a barra de abas), devolve para a grade em vez de agir sobre o app selecionado.
         if (currentFocus === tabs && handleTabsKey(event)) return true
@@ -398,8 +401,6 @@ class MainActivity : Activity() {
             KeyEvent.KEYCODE_BUTTON_SELECT -> { onPress(event) { customizeMenu() }; true }
             KeyEvent.KEYCODE_BUTTON_L1 -> { onPress(event) { switchTab(-1) }; true }
             KeyEvent.KEYCODE_BUTTON_R1 -> { onPress(event) { switchTab(+1) }; true }
-            KeyEvent.KEYCODE_BUTTON_L2 -> { onPress(event, repeat = true) { pageJump(-1) }; true }
-            KeyEvent.KEYCODE_BUTTON_R2 -> { onPress(event, repeat = true) { pageJump(+1) }; true }
             else -> false
         }
         return handled || super.dispatchKeyEvent(event)

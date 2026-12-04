@@ -4,6 +4,14 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      publicar:
+        description: "Publicar a versão oficial após os testes (somente main)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -13,8 +21,6 @@ jobs:
   android:
     name: APK Android
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write   # para publicar a versão com link direto
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -25,51 +31,52 @@ jobs:
         run: |
           SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKM" --licenses > /dev/null || true
+          set -o pipefail
           "$SDKM" --install "platforms;android-36" "build-tools;36.0.0" | tail -3
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
       - uses: gradle/actions/setup-gradle@v4
-      - name: Compilar
+      - name: Compilar e validar
         env:
-          LAUNCHER_KEYSTORE: ${{ secrets.LAUNCHER_KEYSTORE_BASE64 != '' && 'release.jks' || '' }}
-          LAUNCHER_KEYSTORE_PASSWORD: ${{ secrets.LAUNCHER_KEYSTORE_PASSWORD }}
-          LAUNCHER_KEY_ALIAS: ${{ secrets.LAUNCHER_KEY_ALIAS }}
-          LAUNCHER_KEY_PASSWORD: ${{ secrets.LAUNCHER_KEY_PASSWORD }}
-          KEYSTORE_B64: ${{ secrets.LAUNCHER_KEYSTORE_BASE64 }}
+          RELEASE_REQUESTED: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publicar }}
+          LAUNCHER_KEYSTORE_PASSWORD: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publicar && secrets.LAUNCHER_KEYSTORE_PASSWORD || '' }}
+          LAUNCHER_KEY_ALIAS: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publicar && secrets.LAUNCHER_KEY_ALIAS || '' }}
+          LAUNCHER_KEY_PASSWORD: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publicar && secrets.LAUNCHER_KEY_PASSWORD || '' }}
+          KEYSTORE_B64: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publicar && secrets.LAUNCHER_KEYSTORE_BASE64 || '' }}
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then echo "$KEYSTORE_B64" | base64 -d > app/release.jks; else unset LAUNCHER_KEYSTORE; fi
-          set -o pipefail  # se a compilação falhar, este passo falha (antes o tee escondia o erro)
+          set -euo pipefail
+          if [[ "$RELEASE_REQUESTED" == "true" ]]; then
+            if [[ -z "$KEYSTORE_B64" || -z "$LAUNCHER_KEYSTORE_PASSWORD" || -z "$LAUNCHER_KEY_ALIAS" || -z "$LAUNCHER_KEY_PASSWORD" ]]; then
+              echo "::error::Assinatura oficial incompleta; publicação abortada"
+              exit 1
+            fi
+            umask 077
+            export LAUNCHER_KEYSTORE="$RUNNER_TEMP/pockethome-release.jks"
+            trap 'rm -f -- "$LAUNCHER_KEYSTORE"' EXIT
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$LAUNCHER_KEYSTORE"
+            unset KEYSTORE_B64
+          else
+            # Este artefato só serve para validação do CI. Nunca é publicado.
+            unset LAUNCHER_KEYSTORE
+          fi
           chmod +x gradlew
           ./gradlew --no-daemon --stacktrace testReleaseUnitTest assembleRelease lintRelease 2>&1 | tee gradle-build.log
-      - name: Renomear APK
-        run: |
-          VERSION=$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
-          mkdir -p dist
-          cp app/build/outputs/apk/release/*.apk "dist/PocketHome-$VERSION-${{ github.run_number }}.apk"
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs dist/*.apk | tee assinatura.txt
-      - name: Publicar versão (link direto para o APK)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Verificar e empacotar o APK testado
         env:
-          GH_TOKEN: ${{ github.token }}
-          HAS_KEY: ${{ secrets.LAUNCHER_KEYSTORE_BASE64 != '' && '1' || '' }}
+          RELEASE_REQUESTED: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publicar }}
         run: |
-          VERSION=$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
-          cp dist/PocketHome-*.apk dist/PocketHome.apk
-          # Notas: a mensagem do commit (o que mudou) + aviso sobre a assinatura.
-          {
-            git log -1 --format=%B | grep -v -e '^Co-Authored-By:' -e '^Claude-Session:'
-            echo
-            if [ -n "$HAS_KEY" ]; then
-              echo "Assinatura fixa: instale por cima da versão anterior (configurações são mantidas)."
-            else
-              echo "⚠️ Assinatura temporária (chave de release não configurada): desinstale a versão anterior antes de instalar."
-            fi
-            echo
-            echo "Link sempre da versão mais nova: https://github.com/${{ github.repository }}/releases/latest/download/PocketHome.apk"
-          } > notas.md
-          gh release create "v$VERSION-${{ github.run_number }}" dist/PocketHome.apk \
-            --title "PocketHome $VERSION (build ${{ github.run_number }})" \
-            --notes-file notas.md \
-            --latest
+          set -euo pipefail
+          shopt -s nullglob
+          apks=(app/build/outputs/apk/release/*.apk)
+          if (( ${#apks[@]} != 1 )); then
+            echo "::error::Esperado exatamente um APK de release"
+            exit 1
+          fi
+          mkdir -p dist
+          cp "${apks[0]}" dist/PocketHome.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs dist/PocketHome.apk | tee assinatura.txt
+          if [[ "$RELEASE_REQUESTED" == "true" ]]; then
+            bash .github/verify-release.sh dist/PocketHome.apk
+          fi
       - name: Resumo da análise (lint e avisos do compilador)
         if: always()
         run: |
@@ -85,7 +92,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: PocketHome-apk
-          path: dist/*.apk
+          path: dist/PocketHome.apk
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -134,3 +142,29 @@ jobs:
             tela.png
             telas/*.png
             logcat.txt
+
+  publicar:
+    name: Publicar APK oficial validado
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publicar
+    needs: [android, emulador]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: PocketHome-apk
+          path: dist
+      - name: Publicar o mesmo APK que passou no emulador
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
+          test -n "$version"
+          gh release create "v$version-$GITHUB_RUN_NUMBER" dist/PocketHome.apk \
+            --target "$GITHUB_SHA" --title "PocketHome $version" \
+            --notes "APK oficial validado. Instale por cima da versão oficial anterior para manter os ajustes."

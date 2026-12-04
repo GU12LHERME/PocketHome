@@ -103,13 +103,6 @@ internal fun MainActivity.select(pos: Int, takeFocus: Boolean = true) {
     if (takeFocus) grid.requestFocus()
 }
 
-/** L2/R2: pula uma tela inteira de ícones. */
-internal fun MainActivity.pageJump(direction: Int) {
-    val cols = grid.numColumns.coerceAtLeast(1)
-    val rows = (grid.childCount / cols).coerceAtLeast(1)
-    select(grid.selectedItemPosition.coerceAtLeast(0) + direction * cols * rows)
-}
-
 /** Leva o foco para o conteúdo: fileira Continuar (se houver) ou grade. */
 internal fun MainActivity.focusContent() {
     if (continueRow.visibility == View.VISIBLE && continueItems.childCount > 0) continueItems.getChildAt(0).requestFocus()

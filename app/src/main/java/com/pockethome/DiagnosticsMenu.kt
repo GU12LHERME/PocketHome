@@ -122,6 +122,13 @@ internal fun MainActivity.saveToFile(baseName: String, text: String) {
 internal fun MainActivity.loadBenchmark() {
     toast("Medindo… pode levar alguns segundos")
     val px = iconPx()
+    val showBenchmark = sheet.guardAsyncResult<String> { text ->
+        sheet.text("Teste de carregamento", text, listOf(
+            MenuSheet.Row("Compartilhar") { share("Teste PocketHome", text) },
+            MenuSheet.Row("Copiar", closeOnClick = false) { copy("Teste PocketHome", text) },
+            MenuSheet.Row(getString(R.string.back)) { sheet.back() },
+        ))
+    }
     worker.execute {
         fun measure(): Long {
             val t0 = android.os.SystemClock.elapsedRealtime()
@@ -143,11 +150,7 @@ internal fun MainActivity.loadBenchmark() {
         main.post {
             allApps = apps
             refreshGrid()
-            sheet.text("Teste de carregamento", text, listOf(
-                MenuSheet.Row("Compartilhar") { share("Teste PocketHome", text) },
-                MenuSheet.Row("Copiar", closeOnClick = false) { copy("Teste PocketHome", text) },
-                MenuSheet.Row(getString(R.string.back)) { sheet.back() },
-            ))
+            showBenchmark(text)
         }
     }
 }
