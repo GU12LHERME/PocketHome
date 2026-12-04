@@ -7,17 +7,21 @@ plugins {
 
 // Assinatura fixa opcional (secrets do GitHub). Sem ela, o APK sai assinado com a chave de debug.
 val keystorePath: String? = System.getenv("LAUNCHER_KEYSTORE")
+val glowPreview = System.getenv("POCKETHOME_GLOW_PREVIEW") == "true"
+check(!glowPreview || keystorePath == null) { "A prévia nunca usa a assinatura oficial" }
 
 android {
     namespace = "com.pockethome"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.pockethome"
+        applicationId = if (glowPreview) "com.pockethome.glowpreview" else "com.pockethome"
+        manifestPlaceholders["launcherLabel"] = if (glowPreview) "PocketHome Brilho (teste)" else "@string/app_name"
         minSdk = 29
         targetSdk = 36
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "3.0.8"
+        if (glowPreview) versionNameSuffix = "-brilho"
     }
 
     signingConfigs {

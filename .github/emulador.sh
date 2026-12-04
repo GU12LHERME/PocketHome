@@ -180,6 +180,16 @@ for rot in 0 1; do
   key 4;   shot "$n-voltou"       # B: volta aos grupos (mesma janela)
   key 4 4
 done
+if [[ "${POCKETHOME_GLOW_PREVIEW:-false}" == true && "${POCKETHOME_TEST_DISPLAY:-estreita}" == retroid ]]; then
+  key 108
+  toca_item_menu Personalizar && toca_item_menu Ícones &&
+    toca_item_menu "Destaque do selecionado" && toca_item_menu "Brilho do ícone" &&
+    toca_botao_menu Fechar || { echo "::error::Não foi possível ativar Brilho do ícone"; exit 1; }
+  key 20 22
+  shot brilho-selecionado
+  key 22
+  shot brilho-proximo
+fi
 adb shell settings put system user_rotation 0
 sleep 3
 if [ -f telas/em-pe-inicio.png ]; then cp telas/em-pe-inicio.png tela.png

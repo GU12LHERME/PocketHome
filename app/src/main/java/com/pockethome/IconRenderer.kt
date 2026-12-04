@@ -65,6 +65,36 @@ object IconRenderer {
         }
     }
 
+    /**
+     * Deriva um halo externo do canal alfa do ícone, antes da sombra comum.
+     * Assim círculos, ícones adaptativos e recortes irregulares seguem o desenho real.
+     * Roda no worker de ícones; o foco só mostra/esconde o bitmap resultante.
+     */
+    fun selectionGlow(icon: Bitmap): Bitmap {
+        val px = icon.width
+        val margin = (px * 0.08f).toInt().coerceAtLeast(4)
+        val out = Bitmap.createBitmap(px + margin * 2, px + margin * 2, Bitmap.Config.ARGB_8888)
+        val alpha = icon.extractAlpha()
+        try {
+            val canvas = Canvas(out)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+            fun blur(radius: Float, opacity: Int) {
+                paint.alpha = opacity
+                paint.maskFilter = BlurMaskFilter(radius.coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
+                canvas.drawBitmap(alpha, margin.toFloat(), margin.toFloat(), paint)
+            }
+            blur(px * 0.035f, 104)
+            blur(px * 0.012f, 232)
+            paint.maskFilter = null
+            paint.alpha = 255
+            paint.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OUT)
+            canvas.drawBitmap(alpha, margin.toFloat(), margin.toFloat(), paint)
+        } finally {
+            alpha.recycle()
+        }
+        return out
+    }
+
     /** Quanto a imagem cresce para caber a sombra (10% de cada lado). */
     const val SHADOW_RATIO = 1.2f
 

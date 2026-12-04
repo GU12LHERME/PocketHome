@@ -13,6 +13,10 @@ on:
 permissions:
   contents: read
 
+env:
+  POCKETHOME_GLOW_PREVIEW: ${{ github.ref == 'refs/heads/preview/pockethome-brilho' }}
+  POCKETHOME_PACKAGE: ${{ github.ref == 'refs/heads/preview/pockethome-brilho' && 'com.pockethome.glowpreview' || 'com.pockethome' }}
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -74,6 +78,10 @@ jobs:
           mkdir -p dist
           cp "${apks[0]}" dist/PocketHome.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs dist/PocketHome.apk | tee assinatura.txt
+          if [[ "$POCKETHOME_GLOW_PREVIEW" == "true" ]]; then
+            "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging dist/PocketHome.apk > preview-badging.txt
+            grep -q "^package: name='com.pockethome.glowpreview'" preview-badging.txt
+          fi
           if [[ "$RELEASE_REQUESTED" == "true" ]]; then
             bash .github/verify-release.sh dist/PocketHome.apk
           fi
@@ -103,6 +111,7 @@ jobs:
             app/build/reports/lint-resumo.txt
             app/build/reports/tests/**
             assinatura.txt
+            preview-badging.txt
             app/build/reports/**
 
   # ---------------------------------------------------------------------------

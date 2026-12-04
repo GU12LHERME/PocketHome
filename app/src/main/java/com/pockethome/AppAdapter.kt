@@ -37,6 +37,7 @@ data class AppEntry(
     val category: Category,
     /** Cor principal do ícone (para o fundo dinâmico). */
     val color: Int,
+    val selectionGlow: Bitmap? = null,
 )
 
 object AppRepository {
@@ -51,6 +52,7 @@ object AppRepository {
     private val bitmapCache = CostCache<String, Bitmap>(
         (Runtime.getRuntime().maxMemory() / 12).coerceIn(4L * 1024 * 1024, 24L * 1024 * 1024),
     ) { it.allocationByteCount.toLong() }
+    private val glowCache = CostCache<String, Bitmap>(6L * 1024 * 1024) { it.allocationByteCount.toLong() }
     private val labelCache = ConcurrentHashMap<String, String>()
 
     /** Ícones são lidos/desenhados em paralelo (até 4 de cada vez). */
@@ -61,9 +63,10 @@ object AppRepository {
 
     fun invalidate(packageName: String?) {
         if (packageName == null) {
-            bitmapCache.clear(); labelCache.clear(); return
+            bitmapCache.clear(); glowCache.clear(); labelCache.clear(); return
         }
         bitmapCache.removeMatching { it.startsWith("$packageName/") }
+        glowCache.removeMatching { it.startsWith("$packageName/") }
         labelCache.keys.removeAll { it.startsWith("$packageName/") }
     }
 
@@ -78,6 +81,7 @@ object AppRepository {
     fun queryAll(context: Context, prefs: Prefs, iconPx: Int): List<AppEntry> {
         val shape = prefs.iconShape
         val shadow = prefs.iconShadow
+        val useGlow = prefs.selectStyle == Prefs.SelectStyle.ICON_GLOW
         // Cor principal de cada ícone, guardada junto do cache (bitmaps de hardware não podem ser lidos).
         val colors = context.getSharedPreferences("icon_colors", Context.MODE_PRIVATE)
         val newColors = ConcurrentHashMap<String, Int>()
@@ -105,6 +109,16 @@ object AppRepository {
                 val stamp = runCatching { File(ai.sourceDir).lastModified() }.getOrDefault(0L)
                 val cacheKey = "$key|$stamp|$iconPx|${shape.name}|${if (shadow) "s" else "-"}"
                 val fileName = sha1(cacheKey) + ".png"
+                val glowKey = "$key|$stamp|$iconPx|${shape.name}"
+                var glow = if (useGlow) glowCache[glowKey] else null
+                fun prepareGlow(plain: Bitmap) {
+                    if (useGlow && glow == null) {
+                        runCatching { IconRenderer.selectionGlow(plain) }.onSuccess { rendered ->
+                            glowCache[glowKey] = rendered
+                            glow = rendered
+                        }.onFailure { Diag.error("Ícones", "falha ao preparar brilho de $key", it) }
+                    }
+                }
                 usedFiles += fileName
                 val file = File(dir, fileName)
                 val lastAccess = file.lastModified()
@@ -130,6 +144,7 @@ object AppRepository {
                         Diag.iconRenders.incrementAndGet()
                         val t0 = android.os.SystemClock.elapsedRealtime()
                         val plain = IconRenderer.render(ri.loadIcon(pm), iconPx, shape)
+                        prepareGlow(plain)
                         newColors[fileName] = IconRenderer.dominantColor(plain)
                         val sw = if (shadow) IconRenderer.addShadow(plain).also { plain.recycle() } else plain
                         runCatching { writePng(file, sw) }
@@ -140,6 +155,12 @@ object AppRepository {
                     }
                     bitmapCache[cacheKey] = bmp
                     bmp
+                }
+                if (useGlow && glow == null) {
+                    runCatching {
+                        val plain = IconRenderer.render(ri.loadIcon(pm), iconPx, shape)
+                        try { prepareGlow(plain) } finally { plain.recycle() }
+                    }.onFailure { Diag.error("Ícones", "falha ao preparar brilho de $key", it) }
                 }
                 val original = labelCache.getOrPut("$key|$stamp") { ri.loadLabel(pm).toString().trim() }
                 val auto = Categorizer.categorize(ai, original)
@@ -158,6 +179,7 @@ object AppRepository {
                     autoCategory = auto,
                     category = prefs.categoryOverride(component) ?: legacy ?: auto,
                     color = newColors[fileName] ?: colors.getInt(fileName, android.graphics.Color.GRAY),
+                    selectionGlow = glow,
                 )
             }
         }
@@ -271,6 +293,7 @@ class AppAdapter(context: Context) : BaseAdapter() {
     var labelMode = Prefs.LabelMode.ALWAYS
     /** O ícone selecionado aumenta um pouco. */
     var selectZoom = true
+    var useIconGlow = false
     var shadow = false
     var accent = 0
     var animations = true
@@ -337,6 +360,7 @@ class AppAdapter(context: Context) : BaseAdapter() {
         var boundTextSp = -1f
         var boundShadow: Boolean? = null
         var boundIcon: Bitmap? = null
+        var halo: ImageView? = null
         var boundLabel: String? = null
     }
 
@@ -380,6 +404,7 @@ class AppAdapter(context: Context) : BaseAdapter() {
             if (h.boundIconPx != iconPx || h.boundViewPx != iconPx) applyGeometry(view, h, iconPx)
             h.icon.setImageResource(R.drawable.placeholder_icon)
             h.boundIcon = null
+            h.halo?.visibility = View.INVISIBLE
             h.label.text = ""
             h.boundLabel = null
             h.label.visibility = labelVisibility(false)
@@ -421,6 +446,7 @@ class AppAdapter(context: Context) : BaseAdapter() {
 
         // Nome do selecionado em branco puro; os outros um pouco mais suaves (cor não muda o texto pré-calculado).
         val on = pos == selected && highlightActive
+        updateIconGlow(view, pos, on)
         h.label.setTextColor(if (on) 0xFFFFFFFF.toInt() else 0xD9FFFFFF.toInt())
         // Só o ícone cresce: antes a célula inteira crescia e o nome passava da borda do cartão.
         val scale = if (selectZoom && on) SELECTED_SCALE else 1f
@@ -431,6 +457,23 @@ class AppAdapter(context: Context) : BaseAdapter() {
             h.iconBox.scaleY = scale
         }
         return view
+    }
+
+    internal fun updateIconGlow(view: View, pos: Int, on: Boolean) {
+        val holder = view.tag as? Holder ?: return
+        val mask = if (useIconGlow) items.getOrNull(pos)?.selectionGlow else null
+        if (mask == null) {
+            holder.halo?.let {
+                it.visibility = View.INVISIBLE
+                if (!useIconGlow && it.tag != null) {
+                    it.setImageDrawable(null)
+                    it.tag = null
+                }
+            }
+            return
+        }
+        val box = holder.iconBox as FrameLayout
+        holder.halo = showIconHalo(box, holder.halo, mask, iconPx, renderPx, accent, visible = on)
     }
 
     /**
