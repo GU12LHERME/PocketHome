@@ -49,25 +49,51 @@ toca_botao_menu() {
   sleep 1
 }
 
-toca_item_menu() {
-  local xml ponto x y
+posicao_item_menu() {
+  local xml
   xml="$(dump_ui)" || return 1
-  ponto="$(python3 -c '
+  python3 -c '
 import re, sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.stdin)
 parents = {child: parent for parent in root.iter() for child in parent}
-matches = [n for n in root.iter("node") if n.get("text") == sys.argv[1] and n.get("package") == sys.argv[2]]
-assert len(matches) == 1, f"Opção não encontrada ou duplicada: {sys.argv[1]}"
-node = matches[0]
-while node.get("clickable") != "true":
-    node = parents[node]
-x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds", "")))
-assert x2 > x1 and y2 > y1, "Opção fora da área visível"
-print((x1 + x2) // 2, (y1 + y2) // 2)
-' "$1" "$package" <<< "$xml")" || return 1
-  read -r x y <<< "$ponto"
-  adb shell input tap "$x" "$y" || return 1
-  sleep 1
+nodes = [n for n in root.iter("node") if n.get("package") == sys.argv[2]]
+def bounds(n):
+    return list(map(int, re.findall(r"\d+", n.get("bounds", ""))))
+matches = [n for n in nodes if n.get("text") == sys.argv[1]]
+if not matches:
+    scroll = [n for n in nodes if n.get("class") == "android.widget.ScrollView" and n.get("scrollable") == "true"]
+    if len(scroll) != 1:
+        sys.exit(f"Opção não visível e sem área de rolagem: {sys.argv[1]}")
+    x1, y1, x2, y2 = bounds(scroll[0])
+    assert y2 - y1 >= 24, "Área de rolagem insuficiente"
+    print("scroll", (x1 + x2) // 2, y1 + 3 * (y2 - y1) // 4, y1 + (y2 - y1) // 4)
+else:
+    assert len(matches) == 1, f"Opção duplicada: {sys.argv[1]}"
+    node = matches[0]
+    while node.get("clickable") != "true":
+        node = parents[node]
+    x1, y1, x2, y2 = bounds(node)
+    assert x2 > x1 and y2 > y1, "Opção fora da área visível"
+    print("tap", (x1 + x2) // 2, (y1 + y2) // 2)
+' "$1" "$package" <<< "$xml"
+}
+
+toca_item_menu() {
+  local ponto modo x y fim tentativa
+  for tentativa in 1 2 3 4; do
+    ponto="$(posicao_item_menu "$1")" || return 1
+    read -r modo x y fim <<< "$ponto"
+    if [[ "$modo" == tap ]]; then
+      adb shell input tap "$x" "$y" || return 1
+      sleep 1
+      return 0
+    fi
+    # No emulador estreito em paisagem a linha do Guia fica abaixo da dobra.
+    adb shell input swipe "$x" "$y" "$x" "$fim" 500 || return 1
+    sleep 0.5
+  done
+  echo "Opção não apareceu após rolar: $1" >&2
+  return 1
 }
 
 testa_voltar_e_fechar() {
@@ -81,6 +107,7 @@ testa_voltar_e_fechar() {
 
 testa_guia() {
   toca_item_menu "Guia de controles" || return 1
+  shot "$1-guia" || return 1
   local xml
   xml="$(dump_ui)" || return 1
   python3 -c '
@@ -112,7 +139,14 @@ testa_controle_menu() {
 key 20 20 22 22 96 4 103 103 102 108 4 109 4 99 4 19 19 21 22 96 4
 
 mkdir -p telas
-trap 'adb logcat -d > logcat.txt || true; adb exec-out screencap -p > telas/falha.png || true' ERR
+registra_falha() {
+  local codigo=$?
+  if (( codigo != 0 )); then
+    adb logcat -d > logcat.txt || true
+    adb exec-out screencap -p > telas/falha.png || true
+  fi
+}
+trap registra_falha EXIT
 adb shell settings put system accelerometer_rotation 0
 for rot in 0 1; do
   adb shell settings put system user_rotation "$rot"
@@ -123,7 +157,7 @@ for rot in 0 1; do
   key 108; shot "$n-menu"         # START: menu principal
   testa_voltar_e_fechar || { echo "::error::Voltar ou Fechar falhou ($n)"; exit 1; }
   key 108
-  testa_guia || { echo "::error::Guia de controles falhou ($n)"; exit 1; }
+  testa_guia "$n" || { echo "::error::Guia de controles falhou ($n)"; exit 1; }
   key 108                         # O controle reabre o menu depois dos toques
   testa_controle_menu || { echo "::error::Foco ou ação pelo controle falhou ($n)"; exit 1; }
   key 108
