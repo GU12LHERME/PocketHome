@@ -153,9 +153,6 @@ testa_controle_menu() {
   botao_menu Fechar ausente
 }
 
-# Navegação geral: grade, abas (R1/L1), menu (START), personalizar (SELECT), opções (X), voltar.
-key 20 20 22 22 96 4 103 103 102 108 4 109 4 99 4 19 19 21 22 96 4
-
 mkdir -p telas
 registra_falha() {
   local codigo=$?
@@ -165,6 +162,30 @@ registra_falha() {
   fi
 }
 trap registra_falha EXIT
+# Exercita a novidade em paisagem, sem alterar a grade ou o estilo padrão.
+if [[ "${POCKETHOME_TEST_DISPLAY:-estreita}" == retroid ]]; then
+  adb shell settings put system accelerometer_rotation 0
+  adb shell settings put system user_rotation 1
+  sleep 4
+  key 108
+  toca_item_menu Personalizar && toca_item_menu Ícones &&
+    toca_item_menu "Destaque do selecionado" && toca_item_menu "Brilho do ícone" &&
+    toca_botao_menu Fechar || { echo "::error::Brilho do ícone falhou"; exit 1; }
+  key 20 22
+  xml="$(dump_ui)"
+  python3 -c '
+import sys, xml.etree.ElementTree as ET
+nodes = ET.parse(sys.stdin).iter("node")
+assert any(n.get("resource-id","").endswith(":id/grid") and n.get("focused") == "true" for n in nodes), "O foco precisa estar na grade, não nas abas"
+' <<< "$xml"
+  shot brilho-selecionado
+  key 22
+  shot brilho-proximo
+fi
+
+# Navegação geral: grade, abas (R1/L1), menu (START), personalizar (SELECT), opções (X), voltar.
+key 20 20 22 22 96 4 103 103 102 108 4 109 4 99 4 19 19 21 22 96 4
+
 adb shell settings put system accelerometer_rotation 0
 for rot in 0 1; do
   adb shell settings put system user_rotation "$rot"
@@ -193,17 +214,6 @@ for rot in 0 1; do
   key 4;   shot "$n-voltou"       # B: volta aos grupos (mesma janela)
   key 4 4
 done
-# Exercita a novidade em paisagem, sem alterar a grade ou o estilo padrão.
-if [[ "${POCKETHOME_TEST_DISPLAY:-estreita}" == retroid ]]; then
-  key 108
-  toca_item_menu Personalizar && toca_item_menu Ícones &&
-    toca_item_menu "Destaque do selecionado" && toca_item_menu "Brilho do ícone" &&
-    toca_botao_menu Fechar || { echo "::error::Brilho do ícone falhou"; exit 1; }
-  key 20 22
-  shot brilho-selecionado
-  key 22
-  shot brilho-proximo
-fi
 adb shell settings put system user_rotation 0
 sleep 3
 if [ -f telas/em-pe-inicio.png ]; then cp telas/em-pe-inicio.png tela.png
