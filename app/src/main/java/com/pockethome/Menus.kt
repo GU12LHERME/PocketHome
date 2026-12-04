@@ -96,7 +96,7 @@ internal fun MainActivity.hiddenAppsDialog() {
     )
 }
 
-internal fun MainActivity.launcherMenu(focus: Int = 1) {
+internal fun MainActivity.launcherMenu(focus: Int = 1, fromController: Boolean = false) {
     val hiddenCount = prefs.hidden.size
     val rows = buildList {
         add(MenuSheet.Row(getString(R.string.section_launcher), header = true))
@@ -117,7 +117,7 @@ internal fun MainActivity.launcherMenu(focus: Int = 1) {
         add(MenuSheet.Row(getString(R.string.reset), danger = true, submenu = true, icon = R.drawable.ic_m_reset) { resetDialog() })
     }
     sheet.show(getString(R.string.app_name), rows, focus = focus, subtitle = "Versão ${versionName()}", grid = true,
-        reopen = { launcherMenu(it) }, compactSettings = true)
+        reopen = { launcherMenu(it) }, compactSettings = true, focusFromController = fromController)
 }
 
 internal fun MainActivity.versionName(): String =

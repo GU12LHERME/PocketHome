@@ -212,6 +212,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         replace: Boolean = false,
         /** Painel principal e Personalizar podem compactar o layout em paisagem. */
         compactSettings: Boolean = false,
+        focusFromController: Boolean = false,
     ): Dialog {
         val previous = if (!backing && !replace) navFrom ?: pendingNav else null
         val canGoBack = backStack.isNotEmpty() || previous != null
@@ -378,7 +379,8 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         if (extra != null) extra.requestFocus()
         else if (target == null) (footerView ?: headerButtons.first()).requestFocus()
         else rowViews[target].let { v ->
-            v.requestFocus()
+            // START pode abrir o menu quando a janela ainda está no modo de toque.
+            if (focusFromController) v.requestFocusFromTouch() else v.requestFocus()
             scroll.post {
                 // Posição do item dentro da lista (nos cartões em grade, soma a linha onde ele está).
                 var y = 0

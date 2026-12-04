@@ -397,7 +397,7 @@ class MainActivity : Activity() {
                 }
             }; true }
             KeyEvent.KEYCODE_BUTTON_START,
-            KeyEvent.KEYCODE_MENU -> { onPress(event) { launcherMenu() }; true }
+            KeyEvent.KEYCODE_MENU -> { onPress(event) { launcherMenu(fromController = true) }; true }
             KeyEvent.KEYCODE_BUTTON_SELECT -> { onPress(event) { customizeMenu() }; true }
             KeyEvent.KEYCODE_BUTTON_L1 -> { onPress(event) { switchTab(-1) }; true }
             KeyEvent.KEYCODE_BUTTON_R1 -> { onPress(event) { switchTab(+1) }; true }
