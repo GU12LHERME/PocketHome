@@ -84,8 +84,9 @@ object IconRenderer {
                 paint.maskFilter = BlurMaskFilter(radius.coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
                 canvas.drawBitmap(alpha, margin.toFloat(), margin.toFloat(), paint)
             }
-            fun rim(color: Int, radius: Float) {
+            fun rim(color: Int, radius: Float, opacity: Int) {
                 paint.color = color
+                paint.alpha = opacity
                 paint.maskFilter = null
                 val diagonal = radius * 0.707f
                 for (x in -1..1) for (y in -1..1) {
@@ -94,11 +95,11 @@ object IconRenderer {
                     canvas.drawBitmap(alpha, margin + x * step, margin + y * step, paint)
                 }
             }
-            // Tubo de neon: emissão azul de alcance maior e uma linha clara definida.
-            bloom(0xFF243BFF.toInt(), px * 0.080f, 198)
-            bloom(0xFF303CFF.toInt(), px * 0.039f, 255)
-            rim(0xFF555AFF.toInt(), (px * 0.030f).coerceAtLeast(2f))
-            rim(0xFFF4F5FF.toInt(), (px * 0.015f).coerceAtLeast(1.2f))
+            // Tubo de neon branco: núcleo nítido e duas camadas de halo, sem cor do tema.
+            bloom(Color.WHITE, px * 0.080f, 108)
+            bloom(Color.WHITE, px * 0.039f, 174)
+            rim(Color.WHITE, (px * 0.028f).coerceAtLeast(2f), 112)
+            rim(Color.WHITE, (px * 0.016f).coerceAtLeast(1.2f), 255)
             paint.maskFilter = null
             paint.alpha = 255
             paint.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OUT)
