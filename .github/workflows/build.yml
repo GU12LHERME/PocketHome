@@ -15,7 +15,7 @@ permissions:
 
 env:
   POCKETHOME_GLOW_PREVIEW: ${{ github.ref == 'refs/heads/preview/pockethome-brilho' }}
-  POCKETHOME_PACKAGE: ${{ github.ref == 'refs/heads/preview/pockethome-brilho' && 'com.pockethome.glowpreview' || 'com.pockethome' }}
+  POCKETHOME_PACKAGE: ${{ github.ref == 'refs/heads/preview/pockethome-brilho' && 'com.pockethome.neonpreview' || 'com.pockethome' }}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -80,7 +80,7 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs dist/PocketHome.apk | tee assinatura.txt
           if [[ "$POCKETHOME_GLOW_PREVIEW" == "true" ]]; then
             "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging dist/PocketHome.apk > preview-badging.txt
-            grep -q "^package: name='com.pockethome.glowpreview'" preview-badging.txt
+            grep -q "^package: name='com.pockethome.neonpreview'" preview-badging.txt
           fi
           if [[ "$RELEASE_REQUESTED" == "true" ]]; then
             bash .github/verify-release.sh dist/PocketHome.apk
@@ -123,7 +123,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tela: [estreita, retroid]
+        tela: ${{ fromJSON(github.ref == 'refs/heads/preview/pockethome-brilho' && '["retroid"]' || '["estreita","retroid"]') }}
     runs-on: ubuntu-24.04
     needs: android
     steps:

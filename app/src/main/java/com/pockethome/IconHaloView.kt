@@ -1,8 +1,6 @@
 package com.pockethome
 
-import android.content.res.ColorStateList
 import android.graphics.Bitmap
-import android.graphics.Color
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -16,7 +14,6 @@ internal fun showIconHalo(
     mask: Bitmap,
     displayPx: Int,
     renderPx: Int,
-    accent: Int,
     visible: Boolean,
 ): ImageView {
     val size = (mask.width * displayPx.toFloat() / renderPx.coerceAtLeast(1)).roundToInt()
@@ -39,10 +36,6 @@ internal fun showIconHalo(
         halo.setImageBitmap(mask)
         halo.tag = mask
     }
-    // Uma ponta de branco melhora a visibilidade com temas de cor de destaque escura.
-    fun soften(channel: Int) = (channel * 0.78f + 255f * 0.22f).roundToInt()
-    val tint = Color.rgb(soften(Color.red(accent)), soften(Color.green(accent)), soften(Color.blue(accent)))
-    if (halo.imageTintList?.defaultColor != tint) halo.imageTintList = ColorStateList.valueOf(tint)
     halo.visibility = if (visible) View.VISIBLE else View.INVISIBLE
     return halo
 }

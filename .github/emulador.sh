@@ -140,9 +140,6 @@ testa_controle_menu() {
   botao_menu Fechar ausente
 }
 
-# Navegação geral: grade, abas (R1/L1), menu (START), personalizar (SELECT), opções (X), voltar.
-key 20 20 22 22 96 4 103 103 102 108 4 109 4 99 4 19 19 21 22 96 4
-
 mkdir -p telas
 registra_falha() {
   local codigo=$?
@@ -152,35 +149,10 @@ registra_falha() {
   fi
 }
 trap registra_falha EXIT
-adb shell settings put system accelerometer_rotation 0
-for rot in 0 1; do
-  adb shell settings put system user_rotation "$rot"
-  sleep 3
-  n=$([ "$rot" = 0 ] && echo em-pe || echo deitado)
-  key 4 4 4                       # garante a tela inicial
-  shot "$n-inicio"
-  key 108; shot "$n-menu"         # START: menu principal
-  if [[ "${POCKETHOME_TEST_DISPLAY:-estreita}" == retroid && "$rot" == 1 ]]; then
-    read -r menu_mode menu_x menu_y <<< "$(posicao_item_menu Personalizar)"
-    read -r guide_mode guide_x guide_y <<< "$(posicao_item_menu 'Guia de controles')"
-    if [[ "$menu_mode" != tap || "$guide_mode" != tap ]] ||
-       (( guide_x <= menu_x || guide_y - menu_y > 16 || menu_y - guide_y > 16 )); then
-      echo "::error::Guia deve aparecer na primeira linha em paisagem com quatro colunas"
-      exit 1
-    fi
-  fi
-  testa_voltar_e_fechar || { echo "::error::Voltar ou Fechar falhou ($n)"; exit 1; }
-  key 108
-  testa_guia "$n" || { echo "::error::Guia de controles falhou ($n)"; exit 1; }
-  key 108                         # O controle reabre o menu depois dos toques
-  testa_controle_menu || { echo "::error::Foco ou ação pelo controle falhou ($n)"; exit 1; }
-  key 108
-  key 96;  shot "$n-personalizar" # A: Personalizar
-  key 22 96; shot "$n-fundo"      # → Fundo, A: abre
-  key 4;   shot "$n-voltou"       # B: volta aos grupos (mesma janela)
-  key 4 4
-done
 if [[ "${POCKETHOME_GLOW_PREVIEW:-false}" == true && "${POCKETHOME_TEST_DISPLAY:-estreita}" == retroid ]]; then
+  adb shell settings put system accelerometer_rotation 0
+  adb shell settings put system user_rotation 1
+  sleep 2
   key 108
   toca_item_menu Personalizar && toca_item_menu Ícones &&
     toca_item_menu "Destaque do selecionado" && toca_item_menu "Brilho do ícone" &&
@@ -189,6 +161,40 @@ if [[ "${POCKETHOME_GLOW_PREVIEW:-false}" == true && "${POCKETHOME_TEST_DISPLAY:
   shot brilho-selecionado
   key 22
   shot brilho-proximo
+  key 22 22 22
+  shot brilho-formato-irregular
+else
+  # Navegação geral: grade, abas (R1/L1), menu (START), personalizar (SELECT), opções (X), voltar.
+  key 20 20 22 22 96 4 103 103 102 108 4 109 4 99 4 19 19 21 22 96 4
+
+  adb shell settings put system accelerometer_rotation 0
+  for rot in 0 1; do
+    adb shell settings put system user_rotation "$rot"
+    sleep 3
+    n=$([ "$rot" = 0 ] && echo em-pe || echo deitado)
+    key 4 4 4                       # garante a tela inicial
+    shot "$n-inicio"
+    key 108; shot "$n-menu"         # START: menu principal
+    if [[ "${POCKETHOME_TEST_DISPLAY:-estreita}" == retroid && "$rot" == 1 ]]; then
+      read -r menu_mode menu_x menu_y <<< "$(posicao_item_menu Personalizar)"
+      read -r guide_mode guide_x guide_y <<< "$(posicao_item_menu 'Guia de controles')"
+      if [[ "$menu_mode" != tap || "$guide_mode" != tap ]] ||
+         (( guide_x <= menu_x || guide_y - menu_y > 16 || menu_y - guide_y > 16 )); then
+        echo "::error::Guia deve aparecer na primeira linha em paisagem com quatro colunas"
+        exit 1
+      fi
+    fi
+    testa_voltar_e_fechar || { echo "::error::Voltar ou Fechar falhou ($n)"; exit 1; }
+    key 108
+    testa_guia "$n" || { echo "::error::Guia de controles falhou ($n)"; exit 1; }
+    key 108                         # O controle reabre o menu depois dos toques
+    testa_controle_menu || { echo "::error::Foco ou ação pelo controle falhou ($n)"; exit 1; }
+    key 108
+    key 96;  shot "$n-personalizar" # A: Personalizar
+    key 22 96; shot "$n-fundo"      # → Fundo, A: abre
+    key 4;   shot "$n-voltou"       # B: volta aos grupos (mesma janela)
+    key 4 4
+  done
 fi
 adb shell settings put system user_rotation 0
 sleep 3

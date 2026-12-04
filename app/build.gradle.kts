@@ -15,13 +15,13 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = if (glowPreview) "com.pockethome.glowpreview" else "com.pockethome"
-        manifestPlaceholders["launcherLabel"] = if (glowPreview) "PocketHome Brilho (teste)" else "@string/app_name"
+        applicationId = if (glowPreview) "com.pockethome.neonpreview" else "com.pockethome"
+        manifestPlaceholders["launcherLabel"] = if (glowPreview) "PocketHome Neon (teste)" else "@string/app_name"
         minSdk = 29
         targetSdk = 36
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "3.0.8"
-        if (glowPreview) versionNameSuffix = "-brilho"
+        if (glowPreview) versionNameSuffix = "-neon"
     }
 
     signingConfigs {

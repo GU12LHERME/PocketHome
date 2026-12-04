@@ -473,7 +473,7 @@ class AppAdapter(context: Context) : BaseAdapter() {
             return
         }
         val box = holder.iconBox as FrameLayout
-        holder.halo = showIconHalo(box, holder.halo, mask, iconPx, renderPx, accent, visible = on)
+        holder.halo = showIconHalo(box, holder.halo, mask, iconPx, renderPx, visible = on)
     }
 
     /**

@@ -72,19 +72,33 @@ object IconRenderer {
      */
     fun selectionGlow(icon: Bitmap): Bitmap {
         val px = icon.width
-        val margin = (px * 0.08f).toInt().coerceAtLeast(4)
+        val margin = (px * 0.15f).toInt().coerceAtLeast(6)
         val out = Bitmap.createBitmap(px + margin * 2, px + margin * 2, Bitmap.Config.ARGB_8888)
         val alpha = icon.extractAlpha()
         try {
             val canvas = Canvas(out)
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
-            fun blur(radius: Float, opacity: Int) {
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            fun bloom(color: Int, radius: Float, opacity: Int) {
+                paint.color = color
                 paint.alpha = opacity
                 paint.maskFilter = BlurMaskFilter(radius.coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
                 canvas.drawBitmap(alpha, margin.toFloat(), margin.toFloat(), paint)
             }
-            blur(px * 0.035f, 104)
-            blur(px * 0.012f, 232)
+            fun rim(color: Int, radius: Float) {
+                paint.color = color
+                paint.maskFilter = null
+                val diagonal = radius * 0.707f
+                for (x in -1..1) for (y in -1..1) {
+                    if (x == 0 && y == 0) continue
+                    val step = if (x != 0 && y != 0) diagonal else radius
+                    canvas.drawBitmap(alpha, margin + x * step, margin + y * step, paint)
+                }
+            }
+            // Tubo de neon: emissão azul de alcance maior e uma linha clara definida.
+            bloom(0xFF243BFF.toInt(), px * 0.080f, 198)
+            bloom(0xFF303CFF.toInt(), px * 0.039f, 255)
+            rim(0xFF555AFF.toInt(), (px * 0.030f).coerceAtLeast(2f))
+            rim(0xFFF4F5FF.toInt(), (px * 0.015f).coerceAtLeast(1.2f))
             paint.maskFilter = null
             paint.alpha = 255
             paint.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OUT)

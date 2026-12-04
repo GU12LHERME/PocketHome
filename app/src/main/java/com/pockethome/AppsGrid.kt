@@ -86,7 +86,7 @@ internal fun MainActivity.buildContinue() {
             setOnClickListener { launchApp(app, this) }
             setOnLongClickListener { appMenuFor(app, this); true }
             val halo = if (prefs.selectStyle == Prefs.SelectStyle.ICON_GLOW && loadedIconPx > 0)
-                app.selectionGlow?.let { showIconHalo(this, null, it, size, loadedIconPx, accent, visible = false) }
+                app.selectionGlow?.let { showIconHalo(this, null, it, size, loadedIconPx, visible = false) }
             else null
             setOnFocusChangeListener { _, has ->
                 halo?.visibility = if (has) View.VISIBLE else View.INVISIBLE
