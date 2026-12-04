@@ -56,6 +56,7 @@ internal fun MainActivity.highlight(pos: Int) {
 /** Liga/desliga o destaque (nome branco + ícone maior) de uma célula visível. */
 internal fun MainActivity.setHighlighted(pos: Int, on: Boolean) {
     val cell = grid.getChildAt(pos - grid.firstVisiblePosition) ?: return
+    adapter.updateIconGlow(cell, pos, on)
     cell.findViewById<TextView>(R.id.label)?.let {
         it.setTextColor(if (on) Color.WHITE else 0xD9FFFFFF.toInt())
         it.visibility = adapter.labelVisibility(on)
@@ -84,13 +85,18 @@ internal fun MainActivity.buildContinue() {
             contentDescription = app.label
             setOnClickListener { launchApp(app, this) }
             setOnLongClickListener { appMenuFor(app, this); true }
-            setOnFocusChangeListener { _, has -> if (has && prefs.ambient == Prefs.Ambient.APP) setAmbient(app.color) }
             clipToPadding = false
             val ratio = if (loadedIconPx > 0) app.icon.width.toFloat() / loadedIconPx else 1f
             val view = (size * ratio).toInt()
             val m = -(view - size) / 2
-            addView(ImageView(this@buildContinue).apply { setImageBitmap(app.icon) },
-                android.widget.FrameLayout.LayoutParams(view, view).apply { setMargins(m, m, m, m) })
+            val image = ImageView(this@buildContinue).apply { setImageBitmap(app.icon) }
+            addView(image, android.widget.FrameLayout.LayoutParams(view, view).apply { setMargins(m, m, m, m) })
+            val halo = if (prefs.selectStyle == Prefs.SelectStyle.ICON_GLOW)
+                app.selectionGlow?.let { showIconHalo(this, image, null, it, visible = false) } else null
+            setOnFocusChangeListener { _, has ->
+                halo?.visibility = if (has) View.VISIBLE else View.INVISIBLE
+                if (has && prefs.ambient == Prefs.Ambient.APP) setAmbient(app.color)
+            }
         }
         continueItems.addView(cell)
     }

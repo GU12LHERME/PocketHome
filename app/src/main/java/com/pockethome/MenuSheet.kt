@@ -332,6 +332,15 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
             setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             if (reuse == null) {
                 useTransparentSystemBars()
+                // Dialog é uma janela flutuante. No Android 11+, desativar apenas
+                // decorFits não tira os recuos aplicados à própria janela pelo WindowManager.
+                // O host desenha de ponta a ponta; applyMenuInsets protege só o cartão.
+                if (Build.VERSION.SDK_INT >= 30) {
+                    attributes = attributes.apply {
+                        setFitInsetsTypes(0)
+                        setFitInsetsSides(0)
+                    }
+                }
                 // Uma única camada escurece o fundo para não sombrear duas vezes.
                 clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             }

@@ -23,7 +23,8 @@ class Prefs(context: Context) {
 
     /** Como o app selecionado é destacado na grade. */
     enum class SelectStyle(val label: String) {
-        CARD("Cartão"), OUTLINE("Contorno"), ZOOM("Só aumentar o ícone")
+        CARD("Cartão"), OUTLINE("Contorno"), ZOOM("Só aumentar o ícone"),
+        ICON_GLOW("Brilho do ícone")
     }
 
     enum class WaveSpeed(val label: String, val factor: Float) {

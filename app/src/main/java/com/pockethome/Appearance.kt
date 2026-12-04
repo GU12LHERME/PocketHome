@@ -46,6 +46,9 @@ internal fun MainActivity.applyAppearance() {
 
     adapter.labelMode = prefs.labelMode
     adapter.selectZoom = prefs.selectZoom
+    val useGlow = prefs.selectStyle == Prefs.SelectStyle.ICON_GLOW
+    val glowChanged = adapter.useIconGlow != useGlow
+    adapter.useIconGlow = useGlow
     adapter.textDensity = resources.displayMetrics.density * resources.configuration.fontScale
     adapter.textSizeSp = prefs.textSize.sp
     adapter.refreshTextParams()
@@ -77,7 +80,7 @@ internal fun MainActivity.applyAppearance() {
     applyAmbient()
     updateWaves()
     // Tamanho do ícone mudou: os bitmaps são refeitos no tamanho novo.
-    if (loadedIconPx != 0 && loadedIconPx != iconPx()) loadApps()
+    if ((loadedIconPx != 0 && loadedIconPx != iconPx()) || (glowChanged && (loading || loadedIconPx != 0))) loadApps()
 }
 
 internal fun MainActivity.iconPx() = dp(prefs.iconSize.dp.toFloat()).toInt()
@@ -140,6 +143,7 @@ internal fun MainActivity.selectorDrawable(accent: Int, style: Prefs.SelectStyle
     val (pressed, focused) = when (style) {
         Prefs.SelectStyle.CARD -> card(0x55, 0x30) to card(0x30, 0x1C)
         Prefs.SelectStyle.OUTLINE -> outline(0xFF) to outline(0xE6)
+        Prefs.SelectStyle.ICON_GLOW -> ColorDrawable(Color.TRANSPARENT) to ColorDrawable(Color.TRANSPARENT)
         // Só aumentar: sem cartão; ao tocar, um fundo bem leve confirma o toque.
         Prefs.SelectStyle.ZOOM -> GradientDrawable().apply { cornerRadius = dp(19f); setColor(tint(0x26)) } to
             ColorDrawable(Color.TRANSPARENT)

@@ -65,6 +65,47 @@ object IconRenderer {
         }
     }
 
+    /**
+     * Deriva um halo externo do canal alfa do ícone, antes da sombra comum.
+     * Assim círculos, ícones adaptativos e recortes irregulares seguem o desenho real.
+     * Roda no worker de ícones; o foco só mostra/esconde o bitmap resultante.
+     */
+    fun selectionGlow(icon: Bitmap): Bitmap {
+        val px = icon.width
+        val pad = (px * 0.11f).toInt().coerceAtLeast(6)
+        val side = px + pad * 2
+        val rgba = IntArray(side * side)
+        icon.getPixels(rgba, pad * side + pad, side, 0, 0, px, px)
+        val d = FloatArray(rgba.size) {
+            val coverage = Color.alpha(rgba[it]) / 255f
+            if (coverage >= 0.5f) 0.5f - coverage else Float.POSITIVE_INFINITY
+        }
+        // Distância exterior à área opaca. Usa mínimo, não sobrepõe vários traços deslocados.
+        val diag = 1.4142135f
+        for (y in 1 until side - 1) for (x in 1 until side - 1) {
+            val i = y * side + x
+            var v = minOf(d[i], d[i - 1] + 1f, d[i - side] + 1f)
+            v = minOf(v, d[i - side - 1] + diag, d[i - side + 1] + diag)
+            d[i] = v
+        }
+        for (y in side - 2 downTo 1) for (x in side - 2 downTo 1) {
+            val i = y * side + x
+            var v = minOf(d[i], d[i + 1] + 1f, d[i + side] + 1f)
+            v = minOf(v, d[i + side - 1] + diag, d[i + side + 1] + diag)
+            d[i] = v
+        }
+        val line = (px * 0.014f).coerceAtLeast(1.2f)
+        val spread = (px * 0.068f).coerceAtLeast(4f)
+        for (i in rgba.indices) {
+            val visible = 1f - Color.alpha(rgba[i]) / 255f
+            val edge = (line + 0.5f - d[i]).coerceIn(0f, 1f)
+            val falloff = (1f - (d[i] - line).coerceAtLeast(0f) / spread).coerceIn(0f, 1f)
+            val alpha = (255f * visible * maxOf(edge, 0.48f * falloff * falloff) + 0.5f).toInt()
+            rgba[i] = Color.argb(alpha, 255, 255, 255)
+        }
+        return Bitmap.createBitmap(rgba, side, side, Bitmap.Config.ARGB_8888)
+    }
+
     /** Quanto a imagem cresce para caber a sombra (10% de cada lado). */
     const val SHADOW_RATIO = 1.2f
 
