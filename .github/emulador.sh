@@ -19,8 +19,21 @@ shot() { sleep 2; adb shell screencap -p /sdcard/t.png && adb pull /sdcard/t.png
 
 # Testa o botão de toque pela hierarquia da tela, sem coordenadas fixas.
 dump_ui() {
-  adb shell uiautomator dump /sdcard/pockethome-ui.xml >/dev/null &&
-    adb exec-out cat /sdcard/pockethome-ui.xml
+  local tentativa xml arquivo
+  # Durante a rotação o Android pode devolver raiz nula sem um XML novo.
+  for tentativa in 1 2 3 4; do
+    arquivo="/sdcard/pockethome-ui-$tentativa.xml"
+    adb shell rm -f "$arquivo" || return 1
+    if adb shell uiautomator dump "$arquivo" >/dev/null &&
+       xml="$(adb exec-out cat "$arquivo" 2>/dev/null)" &&
+       [[ "$xml" == *'<hierarchy'* && "$xml" == *'</hierarchy>'* ]]; then
+      printf '%s\n' "$xml"
+      return 0
+    fi
+    sleep 1
+  done
+  echo "Interface sem árvore acessível após quatro tentativas" >&2
+  return 1
 }
 
 botao_menu() {
@@ -152,7 +165,7 @@ trap registra_falha EXIT
 if [[ "${POCKETHOME_GLOW_PREVIEW:-false}" == true && "${POCKETHOME_TEST_DISPLAY:-estreita}" == retroid ]]; then
   adb shell settings put system accelerometer_rotation 0
   adb shell settings put system user_rotation 1
-  sleep 2
+  sleep 4
   key 108
   toca_item_menu Personalizar && toca_item_menu Ícones &&
     toca_item_menu "Destaque do selecionado" && toca_item_menu "Brilho do ícone" &&
