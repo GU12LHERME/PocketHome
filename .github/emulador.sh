@@ -150,19 +150,21 @@ registra_falha() {
 }
 trap registra_falha EXIT
 if [[ "${POCKETHOME_GLOW_PREVIEW:-false}" == true && "${POCKETHOME_TEST_DISPLAY:-estreita}" == retroid ]]; then
+  if adb shell cmd overlay list --user 0 | grep -q 'com.android.internal.systemui.navbar.gestural'; then
+    adb shell cmd overlay enable-exclusive --user 0 --category com.android.internal.systemui.navbar.gestural
+  fi
   adb shell settings put system accelerometer_rotation 0
   adb shell settings put system user_rotation 1
   sleep 2
+  shot gestos-inicio
   key 108
-  toca_item_menu Personalizar && toca_item_menu Ícones &&
-    toca_item_menu "Destaque do selecionado" && toca_item_menu "Brilho do ícone" &&
-    toca_botao_menu Fechar || { echo "::error::Não foi possível ativar Brilho do ícone"; exit 1; }
-  key 20 22
-  shot brilho-selecionado
-  key 22
-  shot brilho-proximo
-  key 22 22 22 20
-  shot brilho-formato-irregular
+  botao_menu Fechar presente >/dev/null
+  shot gestos-menu
+  toca_item_menu Personalizar
+  botao_menu Voltar presente >/dev/null
+  shot gestos-personalizar
+  toca_botao_menu Fechar
+  shot gestos-fechado
 else
   # Navegação geral: grade, abas (R1/L1), menu (START), personalizar (SELECT), opções (X), voltar.
   key 20 20 22 22 96 4 103 103 102 108 4 109 4 99 4 19 19 21 22 96 4

@@ -14,8 +14,8 @@ permissions:
   contents: read
 
 env:
-  POCKETHOME_GLOW_PREVIEW: ${{ github.ref == 'refs/heads/preview/pockethome-brilho' }}
-  POCKETHOME_PACKAGE: ${{ github.ref == 'refs/heads/preview/pockethome-brilho' && 'com.pockethome.neonfitpreview' || 'com.pockethome' }}
+  POCKETHOME_GLOW_PREVIEW: ${{ github.ref == 'refs/heads/preview/pockethome-gestos' }}
+  POCKETHOME_PACKAGE: ${{ github.ref == 'refs/heads/preview/pockethome-gestos' && 'com.pockethome.gesturepreview' || 'com.pockethome' }}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -80,7 +80,7 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs dist/PocketHome.apk | tee assinatura.txt
           if [[ "$POCKETHOME_GLOW_PREVIEW" == "true" ]]; then
             "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging dist/PocketHome.apk > preview-badging.txt
-            grep -q "^package: name='com.pockethome.neonfitpreview'" preview-badging.txt
+            grep -q "^package: name='com.pockethome.gesturepreview'" preview-badging.txt
           fi
           if [[ "$RELEASE_REQUESTED" == "true" ]]; then
             bash .github/verify-release.sh dist/PocketHome.apk
@@ -123,7 +123,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tela: ${{ fromJSON(github.ref == 'refs/heads/preview/pockethome-brilho' && '["retroid"]' || '["estreita","retroid"]') }}
+        tela: ${{ fromJSON(github.ref == 'refs/heads/preview/pockethome-gestos' && '["retroid"]' || '["estreita","retroid"]') }}
     runs-on: ubuntu-24.04
     needs: android
     steps:
