@@ -79,7 +79,7 @@ internal fun MainActivity.diagnosticsMenu(focus: Int = 1) {
 
     section("Ferramentas")
     rows += MenuSheet.Row("Limpar cache de ícones", icon = R.drawable.ic_m_delete) {
-        AppRepository.clearAll(this); Diag.log("Diag", "cache de ícones limpo"); loadApps()
+        clearIconCachePending = true; loadApps()
         toast("Cache limpo, recarregando ícones")
     }
     sheet.show(getString(R.string.advanced), rows, focus = focus, subtitle = getString(R.string.advanced_subtitle), grid = true,

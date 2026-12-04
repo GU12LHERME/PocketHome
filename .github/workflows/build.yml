@@ -110,7 +110,11 @@ jobs:
   # confere se ele não travou. Tira um print da tela para conferência.
   # ---------------------------------------------------------------------------
   emulador:
-    name: Teste no emulador (Android 13)
+    name: Teste no emulador (Android 13, ${{ matrix.tela }})
+    strategy:
+      fail-fast: false
+      matrix:
+        tela: [estreita, retroid]
     runs-on: ubuntu-24.04
     needs: android
     steps:
@@ -133,11 +137,11 @@ jobs:
           disable-animations: false
           emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none -memory 3072
           # Cada linha de "script" roda num shell separado: o roteiro fica num arquivo próprio.
-          script: bash .github/emulador.sh
+          script: POCKETHOME_TEST_DISPLAY=${{ matrix.tela }} bash .github/emulador.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: teste-emulador
+          name: teste-emulador-${{ matrix.tela }}
           path: |
             tela.png
             telas/*.png

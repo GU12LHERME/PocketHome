@@ -110,27 +110,36 @@ internal fun MainActivity.focusContent() {
 }
 
 internal fun MainActivity.loadApps() {
+    if (isDestroyed || isFinishing) return
     if (loading) { reloadPending = true; return }
+    main.removeCallbacks(refreshPackages)
     loading = true
     dirty = false
     val px = iconPx()
+    val previous = allApps
+    val clearCache = clearIconCachePending
+    clearIconCachePending = false
     worker.execute {
         val t0 = android.os.SystemClock.elapsedRealtime()
-        val apps = runCatching { AppRepository.queryAll(this, prefs, px) }
-            .onFailure { Diag.error("Apps", "falha ao listar apps", it) }
-            .getOrDefault(allApps)
+        val apps = runCatching {
+            if (clearCache) AppRepository.clearAll(this)
+            AppRepository.queryAll(this, prefs, px)
+        }.onFailure { Diag.error("Apps", "falha ao listar apps", it) }
+            .getOrDefault(previous)
         Diag.lastLoadMs = android.os.SystemClock.elapsedRealtime() - t0
         Diag.lastLoadApps = apps.size
         Diag.log("Apps", "${apps.size} apps carregados em ${Diag.lastLoadMs} ms (${Diag.cacheLine()})")
         adapter.warmLabels(apps.map { it.label })
         main.post {
+            if (isDestroyed || isFinishing) return@post
             loading = false
+            val forceGrid = adapter.placeholders != 0 || loadedIconPx != px
             adapter.placeholders = 0
             loadedIconPx = px
             adapter.renderPx = px
             if (Diag.tAppsLoaded == 0L) Diag.tAppsLoaded = android.os.SystemClock.elapsedRealtime() - Diag.appStart
             allApps = apps
-            refreshGrid()
+            refreshAppMetadata(forceGrid)
             if (reloadPending) { reloadPending = false; loadApps() }
         }
     }
@@ -139,11 +148,12 @@ internal fun MainActivity.loadApps() {
 internal fun MainActivity.refreshGrid(
     keep: ComponentName? = adapter.itemOrNull(grid.selectedItemPosition)?.component,
     takeFocus: Boolean = !tabs.hasFocus(),
+    force: Boolean = false,
 ) {
     tabCounts = AppRepository.counts(allApps, prefs.hidden)
     val tab = currentTab()
     val visible = AppRepository.visible(allApps, prefs, tab)
-    adapter.submit(visible)
+    val changed = adapter.submit(visible, force)
     empty.setText(R.string.loading_empty)
     empty.visibility = if (visible.isEmpty() && allApps.isNotEmpty()) View.VISIBLE else View.GONE
     buildTabs()
@@ -155,7 +165,24 @@ internal fun MainActivity.refreshGrid(
         Diag.tIconsShown = sinceStart
         grid.post { Diag.log("Abertura", "ícones na tela ${sinceStart} ms após iniciar o app") }
     }
-    if (visible.isNotEmpty()) select(adapter.indexOf(keep).takeIf { it >= 0 } ?: 0, takeFocus)
+    if (visible.isNotEmpty()) {
+        val target = adapter.indexOf(keep).takeIf { it >= 0 } ?: 0
+        if (changed || target != grid.selectedItemPosition) select(target, takeFocus)
+        else if (takeFocus) grid.requestFocus()
+    }
+}
+
+/** Mudanças feitas no menu não precisam consultar o PackageManager nem reconstruir ícones. */
+internal fun MainActivity.refreshAppMetadata(forceGrid: Boolean = false) {
+    val pins = prefs.pinned.toSet()
+    allApps = allApps.map { app ->
+        val pinned = app.component.flattenToString() in pins
+        val label = prefs.customLabel(app.component) ?: app.originalLabel
+        val category = prefs.categoryOverride(app.component) ?: app.autoCategory
+        if (label == app.label && pinned == app.pinned && category == app.category) app
+        else app.copy(label = label, pinned = pinned, category = category)
+    }
+    refreshGrid(force = forceGrid)
 }
 
 internal fun MainActivity.launch(pos: Int) {

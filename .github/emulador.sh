@@ -4,6 +4,11 @@
 set -Eeuo pipefail
 package="${POCKETHOME_PACKAGE:-com.pockethome}"
 apk="${1:-apk/PocketHome.apk}"
+if [[ "${POCKETHOME_TEST_DISPLAY:-estreita}" == retroid ]]; then
+  # Resolução nominal e 369 dpi do RP6; testa quatro colunas, não o hardware.
+  adb shell wm size 1080x1920
+  adb shell wm density 369
+fi
 adb install -r "$apk"
 adb logcat -c
 adb shell am start -W -n "$package/com.pockethome.MainActivity"
@@ -155,6 +160,15 @@ for rot in 0 1; do
   key 4 4 4                       # garante a tela inicial
   shot "$n-inicio"
   key 108; shot "$n-menu"         # START: menu principal
+  if [[ "${POCKETHOME_TEST_DISPLAY:-estreita}" == retroid && "$rot" == 1 ]]; then
+    read -r menu_mode menu_x menu_y <<< "$(posicao_item_menu Personalizar)"
+    read -r guide_mode guide_x guide_y <<< "$(posicao_item_menu 'Guia de controles')"
+    if [[ "$menu_mode" != tap || "$guide_mode" != tap ]] ||
+       (( guide_x <= menu_x || guide_y - menu_y > 16 || menu_y - guide_y > 16 )); then
+      echo "::error::Guia deve aparecer na primeira linha em paisagem com quatro colunas"
+      exit 1
+    fi
+  fi
   testa_voltar_e_fechar || { echo "::error::Voltar ou Fechar falhou ($n)"; exit 1; }
   key 108
   testa_guia "$n" || { echo "::error::Guia de controles falhou ($n)"; exit 1; }

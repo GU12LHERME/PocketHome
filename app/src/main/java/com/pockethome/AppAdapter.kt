@@ -46,7 +46,11 @@ object AppRepository {
      * tamanho exato e guardado em memória e em disco (cache/icons). Nas próximas aberturas
      * o launcher só lê os PNGs prontos, sem consultar o ícone de cada app.
      */
-    private val bitmapCache = ConcurrentHashMap<String, Bitmap>()
+    private const val DISK_LIMIT = 32L * 1024 * 1024
+    private const val TOUCH_INTERVAL_MS = 3_600_000L
+    private val bitmapCache = CostCache<String, Bitmap>(
+        (Runtime.getRuntime().maxMemory() / 12).coerceIn(4L * 1024 * 1024, 24L * 1024 * 1024),
+    ) { it.allocationByteCount.toLong() }
     private val labelCache = ConcurrentHashMap<String, String>()
 
     /** Ícones são lidos/desenhados em paralelo (até 4 de cada vez). */
@@ -59,7 +63,7 @@ object AppRepository {
         if (packageName == null) {
             bitmapCache.clear(); labelCache.clear(); return
         }
-        bitmapCache.keys.removeAll { it.startsWith("$packageName/") }
+        bitmapCache.removeMatching { it.startsWith("$packageName/") }
         labelCache.keys.removeAll { it.startsWith("$packageName/") }
     }
 
@@ -67,6 +71,7 @@ object AppRepository {
     fun clearAll(context: Context) {
         invalidate(null)
         File(context.cacheDir, "icons").deleteRecursively()
+        context.getSharedPreferences("icon_colors", Context.MODE_PRIVATE).edit().clear().apply()
     }
 
     /** Todos os apps abríveis (inclui ocultos), sem o próprio launcher. Roda fora da thread principal. */
@@ -84,7 +89,7 @@ object AppRepository {
         val forcedApps = prefs.legacyForcedApps
         val migrated = ConcurrentHashMap<String, Category>()
         val dir = File(context.cacheDir, "icons").apply { mkdirs() }
-        val usedFiles = HashSet<String>()
+        val usedFiles = ConcurrentHashMap.newKeySet<String>()
 
         val infos = pm.queryIntentActivities(intent, 0)
             .filter { it.activityInfo.packageName != context.packageName }
@@ -100,15 +105,18 @@ object AppRepository {
                 val stamp = runCatching { File(ai.sourceDir).lastModified() }.getOrDefault(0L)
                 val cacheKey = "$key|$stamp|$iconPx|${shape.name}|${if (shadow) "s" else "-"}"
                 val fileName = sha1(cacheKey) + ".png"
-                synchronized(usedFiles) { usedFiles += fileName }
+                usedFiles += fileName
+                val file = File(dir, fileName)
+                val lastAccess = file.lastModified()
+                if (lastAccess > 0 && System.currentTimeMillis() - lastAccess >= TOUCH_INTERVAL_MS)
+                    file.setLastModified(System.currentTimeMillis())
 
                 val icon = bitmapCache[cacheKey]?.also { Diag.iconMemHits.incrementAndGet() } ?: run {
-                    val file = File(dir, fileName)
                     // Bitmaps de hardware ficam direto na memória da GPU: não precisam ser enviados
                     // na hora de desenhar (eram os quadros lentos de "GPU real" ao rolar a grade).
                     // Se o aparelho não aceitar bitmap de hardware, lê normal (senão redesenharia sempre).
                     val fromDisk = if (file.exists())
-                        BitmapFactory.decodeFile(file.path, HW_OPTIONS) ?: BitmapFactory.decodeFile(file.path)
+                        BitmapFactory.decodeFile(file.path, hwOptions.get()) ?: BitmapFactory.decodeFile(file.path)
                     else null
                     val bmp = if (fromDisk != null) {
                         Diag.iconDiskHits.incrementAndGet()
@@ -124,13 +132,12 @@ object AppRepository {
                         val plain = IconRenderer.render(ri.loadIcon(pm), iconPx, shape)
                         newColors[fileName] = IconRenderer.dominantColor(plain)
                         val sw = if (shadow) IconRenderer.addShadow(plain).also { plain.recycle() } else plain
-                        runCatching { file.outputStream().use { sw.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+                        runCatching { writePng(file, sw) }
                             .onFailure { Diag.error("Ícones", "falha ao salvar $key", it) }
                         val dt = android.os.SystemClock.elapsedRealtime() - t0
                         if (dt >= 20) Diag.slowIcons[info.packageName] = dt
                         sw.copy(Bitmap.Config.HARDWARE, false)?.also { sw.recycle() } ?: sw
                     }
-                    bitmapCache.keys.removeAll { it.startsWith("$key|") }
                     bitmapCache[cacheKey] = bmp
                     bmp
                 }
@@ -160,16 +167,39 @@ object AppRepository {
 
         if (forcedGames.isNotEmpty() || forcedApps.isNotEmpty()) prefs.finishLegacyMigration(migrated)
 
-        // Apaga do disco ícones de apps removidos ou de tamanhos/formatos antigos (e suas cores).
-        dir.listFiles()?.forEach { if (it.name !in usedFiles) it.delete() }
+        // Mantém variantes recentes, mas prefere as usadas na grade atual na hora de podar.
+        trimDisk(dir, usedFiles)
         colors.edit().apply {
-            colors.all.keys.filter { it !in usedFiles }.forEach(::remove)
-            newColors.forEach { (k, v) -> putInt(k, v) }
+            colors.all.keys.filter { !File(dir, it).isFile }.forEach(::remove)
+            newColors.forEach { (k, v) -> if (File(dir, k).isFile) putInt(k, v) }
         }.apply()
         return result
     }
 
-    private val HW_OPTIONS = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.HARDWARE }
+    private val hwOptions = ThreadLocal.withInitial {
+        BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.HARDWARE }
+    }
+
+    private fun writePng(file: File, bitmap: Bitmap) {
+        val tmp = File.createTempFile(".icon-", ".tmp", file.parentFile)
+        try {
+            if (tmp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) })
+                check(tmp.renameTo(file)) { "Não foi possível mover o ícone para o cache" }
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    private fun trimDisk(dir: File, active: Set<String>) {
+        val entries = dir.listFiles()?.filter { it.extension == "png" } ?: return
+        val sizes = entries.associateWith { it.length() }
+        var used = sizes.values.sum()
+        if (used <= DISK_LIMIT) return
+        for (file in entries.sortedWith(compareBy<File> { it.name in active }.thenBy { it.lastModified() })) {
+            if (used <= DISK_LIMIT) break
+            if (file.delete()) used -= sizes.getValue(file)
+        }
+    }
 
     private fun sha1(s: String): String =
         MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
@@ -279,9 +309,11 @@ class AppAdapter(context: Context) : BaseAdapter() {
         textParams = proto.textMetricsParams
     }
 
-    fun submit(list: List<AppEntry>) {
+    fun submit(list: List<AppEntry>, force: Boolean = false): Boolean {
+        if (!force && items == list) return false
         items = list
         notifyDataSetChanged()
+        return true
     }
 
     fun itemOrNull(pos: Int): AppEntry? = items.getOrNull(pos)

@@ -12,7 +12,7 @@ internal fun MainActivity.appMenuFor(app: AppEntry, source: View?) {
         listOf(
             MenuSheet.Row(getString(R.string.open), icon = R.drawable.ic_m_open) { launchApp(app, source) },
             MenuSheet.Row(getString(if (app.pinned) R.string.unpin else R.string.pin), icon = R.drawable.ic_m_pin) {
-                prefs.togglePin(app.component); loadApps()
+                prefs.togglePin(app.component); refreshAppMetadata()
             },
             MenuSheet.Row(getString(R.string.rename), icon = R.drawable.ic_m_edit) { renameDialog(app) },
             MenuSheet.Row("Categoria", value = app.category.label, submenu = true, icon = R.drawable.ic_m_category) {
@@ -34,12 +34,12 @@ internal fun MainActivity.categoryDialog(app: AppEntry) {
     val overridden = prefs.categoryOverride(app.component) != null
     val rows = mutableListOf(
         MenuSheet.Row("Automática (${app.autoCategory.label})", checked = !overridden) {
-            prefs.setCategoryOverride(app.component, null); loadApps()
+            prefs.setCategoryOverride(app.component, null); refreshAppMetadata()
         }
     )
     Category.entries.forEach { c ->
         rows += MenuSheet.Row(c.label, checked = overridden && app.category == c) {
-            prefs.setCategoryOverride(app.component, c); loadApps()
+            prefs.setCategoryOverride(app.component, c); refreshAppMetadata()
         }
     }
     sheet.show("Categoria de ${app.label}", rows,
@@ -72,7 +72,7 @@ internal fun MainActivity.renameDialog(app: AppEntry) {
         getString(R.string.rename_hint),
     ) { text ->
         prefs.setCustomLabel(app.component, text.takeIf { it != app.originalLabel })
-        loadApps()
+        refreshAppMetadata()
     }
 }
 

@@ -81,7 +81,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
     // ---------------------------------------------------------------- Voltar ao menu anterior
     /** Um menu anterior: como reabri-lo e em qual item estava o foco. */
     private class Entry(val reopen: (Int) -> Unit, val focus: Int)
-    private val backStack = ArrayDeque<Entry>()
+    private val backStack = MenuHistory<Entry>()
     private var navFrom: Entry? = null
     /** Origem de uma ação [Row.async] ainda em andamento: vira o "voltar" do menu que ela abrir. */
     private var pendingNav: Entry? = null
@@ -103,7 +103,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
      * Sem menu anterior, fecha.
      */
     fun back() {
-        val e = backStack.removeLastOrNull() ?: run { dismiss(); return }
+        val e = backStack.pop() ?: run { dismiss(); return }
         backing = true
         try { e.reopen(e.focus) } finally { backing = false }
     }
@@ -158,7 +158,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
      */
     private inner class SheetDialog : Dialog(activity, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar) {
         override fun cancel() {
-            if (current === this && backStack.isNotEmpty()) back() else super.cancel()
+            if (current === this && backStack.hasPrevious) back() else super.cancel()
         }
 
         private var closing = false
@@ -215,7 +215,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         focusFromController: Boolean = false,
     ): Dialog {
         val previous = if (!backing && !replace) navFrom ?: pendingNav else null
-        val canGoBack = backStack.isNotEmpty() || previous != null
+        val canGoBack = backStack.hasPrevious || previous != null
         val metrics = activity.resources.displayMetrics
         val availableWidth = (metrics.widthPixels - dp(48)).coerceAtLeast(1)
         val config = activity.resources.configuration
@@ -289,7 +289,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         } else -1
         if (reuse == null) closeDialog()
         pressedHere.clear()
-        previous?.let { backStack.addLast(it) }
+        previous?.let { backStack.push(it) }
         navFrom = null
         pendingNav = null
         pendingResult = null
@@ -340,7 +340,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         dialog.setOnCancelListener {
             current = null
             pendingResult = null
-            if (backStack.isNotEmpty()) back() else onCancel?.invoke()
+            if (backStack.hasPrevious) back() else onCancel?.invoke()
         }
         dialog.setOnDismissListener { if (current === dialog || current == null) Diag.menuOpen = false }
         dialog.setOnKeyListener { d, keyCode, event ->
@@ -534,11 +534,11 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
                 return true
             }
 
-            val step = if (buttons[idx].layoutDirection == View.LAYOUT_DIRECTION_RTL) -1 else 1
+            val rtl = buttons[idx].layoutDirection == View.LAYOUT_DIRECTION_RTL
             val next = when (key) {
                 KeyEvent.KEYCODE_DPAD_UP -> return true
-                KeyEvent.KEYCODE_DPAD_LEFT -> buttons.getOrNull(idx - step)
-                KeyEvent.KEYCODE_DPAD_RIGHT -> buttons.getOrNull(idx + step)
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT ->
+                    nextHeaderIndex(idx, buttons.size, key == KeyEvent.KEYCODE_DPAD_RIGHT, rtl)?.let(buttons::get)
                 KeyEvent.KEYCODE_DPAD_DOWN -> returnView ?: entryViews.firstOrNull() ?: return false
                 else -> return false // A, B, START e SELECT seguem o tratamento existente.
             }

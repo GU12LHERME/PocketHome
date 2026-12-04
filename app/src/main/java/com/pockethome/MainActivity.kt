@@ -63,6 +63,8 @@ class MainActivity : Activity() {
     internal var allApps: List<AppEntry> = emptyList()
     internal var loading = false
     internal var reloadPending = false
+    internal var clearIconCachePending = false
+    internal val refreshPackages = Runnable { if (lifecycleResumed && dirty) loadApps() }
     internal var dirty = true
     internal var orderDirty = false
     internal var loadedIconPx = 0
@@ -184,7 +186,8 @@ class MainActivity : Activity() {
         updateWaves()
         if (prefs.showHud) startHud()
         // Recarrega só se algo mudou (app instalado/removido, ou um app aberto mudou a ordem por uso).
-        if (dirty || (orderDirty && prefs.sort != Prefs.Sort.ALPHA)) loadApps()
+        if (dirty) loadApps()
+        else if (orderDirty && prefs.sort != Prefs.Sort.ALPHA) refreshGrid()
         // Em ordem alfabética a lista não muda ao abrir um app, mas a fileira Continuar sim.
         else if (orderDirty) buildContinue()
         orderDirty = false
@@ -194,6 +197,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         lifecycleResumed = false
+        main.removeCallbacks(refreshPackages)
         waves.running = false // fundo animado para quando o launcher sai da tela
         stopHud()
         if (keyTester.active) keyTester.stop(reopen = false)
@@ -253,6 +257,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        main.removeCallbacks(refreshPackages)
         runCatching { unregisterReceiver(packageReceiver) }
         sheet.dismiss()
         worker.shutdownNow()
@@ -327,7 +332,10 @@ class MainActivity : Activity() {
             }
             dirty = true
             // Com o launcher na tela (mesmo com um menu aberto, que tira o foco da janela).
-            if (lifecycleResumed) loadApps()
+            if (lifecycleResumed) {
+                main.removeCallbacks(refreshPackages)
+                main.postDelayed(refreshPackages, 250L)
+            }
         }
     }
 
