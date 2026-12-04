@@ -161,7 +161,7 @@ if [[ "${POCKETHOME_GLOW_PREVIEW:-false}" == true && "${POCKETHOME_TEST_DISPLAY:
   shot brilho-selecionado
   key 22
   shot brilho-proximo
-  key 22 22 22
+  key 22 22 22 20
   shot brilho-formato-irregular
 else
   # Navegação geral: grade, abas (R1/L1), menu (START), personalizar (SELECT), opções (X), voltar.

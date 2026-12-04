@@ -360,7 +360,7 @@ class AppAdapter(context: Context) : BaseAdapter() {
         var boundTextSp = -1f
         var boundShadow: Boolean? = null
         var boundIcon: Bitmap? = null
-        var halo: ImageView? = null
+        var halo: IconHaloView? = null
         var boundLabel: String? = null
     }
 
@@ -465,15 +465,12 @@ class AppAdapter(context: Context) : BaseAdapter() {
         if (mask == null) {
             holder.halo?.let {
                 it.visibility = View.INVISIBLE
-                if (!useIconGlow && it.tag != null) {
-                    it.setImageDrawable(null)
-                    it.tag = null
-                }
+                if (!useIconGlow) it.mask = null
             }
             return
         }
         val box = holder.iconBox as FrameLayout
-        holder.halo = showIconHalo(box, holder.halo, mask, iconPx, renderPx, visible = on)
+        holder.halo = showIconHalo(box, holder.icon, holder.halo, mask, visible = on)
     }
 
     /**

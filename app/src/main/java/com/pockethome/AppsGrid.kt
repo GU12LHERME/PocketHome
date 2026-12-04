@@ -85,19 +85,18 @@ internal fun MainActivity.buildContinue() {
             contentDescription = app.label
             setOnClickListener { launchApp(app, this) }
             setOnLongClickListener { appMenuFor(app, this); true }
-            val halo = if (prefs.selectStyle == Prefs.SelectStyle.ICON_GLOW && loadedIconPx > 0)
-                app.selectionGlow?.let { showIconHalo(this, null, it, size, loadedIconPx, visible = false) }
-            else null
-            setOnFocusChangeListener { _, has ->
-                halo?.visibility = if (has) View.VISIBLE else View.INVISIBLE
-                if (has && prefs.ambient == Prefs.Ambient.APP) setAmbient(app.color)
-            }
             clipToPadding = false
             val ratio = if (loadedIconPx > 0) app.icon.width.toFloat() / loadedIconPx else 1f
             val view = (size * ratio).toInt()
             val m = -(view - size) / 2
-            addView(ImageView(this@buildContinue).apply { setImageBitmap(app.icon) },
-                android.widget.FrameLayout.LayoutParams(view, view).apply { setMargins(m, m, m, m) })
+            val image = ImageView(this@buildContinue).apply { setImageBitmap(app.icon) }
+            addView(image, android.widget.FrameLayout.LayoutParams(view, view).apply { setMargins(m, m, m, m) })
+            val halo = if (prefs.selectStyle == Prefs.SelectStyle.ICON_GLOW)
+                app.selectionGlow?.let { showIconHalo(this, image, null, it, visible = false) } else null
+            setOnFocusChangeListener { _, has ->
+                halo?.visibility = if (has) View.VISIBLE else View.INVISIBLE
+                if (has && prefs.ambient == Prefs.Ambient.APP) setAmbient(app.color)
+            }
         }
         continueItems.addView(cell)
     }

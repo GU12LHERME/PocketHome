@@ -15,7 +15,7 @@ permissions:
 
 env:
   POCKETHOME_GLOW_PREVIEW: ${{ github.ref == 'refs/heads/preview/pockethome-brilho' }}
-  POCKETHOME_PACKAGE: ${{ github.ref == 'refs/heads/preview/pockethome-brilho' && 'com.pockethome.neonpreview' || 'com.pockethome' }}
+  POCKETHOME_PACKAGE: ${{ github.ref == 'refs/heads/preview/pockethome-brilho' && 'com.pockethome.neonfitpreview' || 'com.pockethome' }}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -80,7 +80,7 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs dist/PocketHome.apk | tee assinatura.txt
           if [[ "$POCKETHOME_GLOW_PREVIEW" == "true" ]]; then
             "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging dist/PocketHome.apk > preview-badging.txt
-            grep -q "^package: name='com.pockethome.neonpreview'" preview-badging.txt
+            grep -q "^package: name='com.pockethome.neonfitpreview'" preview-badging.txt
           fi
           if [[ "$RELEASE_REQUESTED" == "true" ]]; then
             bash .github/verify-release.sh dist/PocketHome.apk

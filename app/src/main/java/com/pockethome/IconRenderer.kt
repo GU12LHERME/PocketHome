@@ -72,42 +72,38 @@ object IconRenderer {
      */
     fun selectionGlow(icon: Bitmap): Bitmap {
         val px = icon.width
-        val margin = (px * 0.15f).toInt().coerceAtLeast(6)
-        val out = Bitmap.createBitmap(px + margin * 2, px + margin * 2, Bitmap.Config.ARGB_8888)
-        val alpha = icon.extractAlpha()
-        try {
-            val canvas = Canvas(out)
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-            fun bloom(color: Int, radius: Float, opacity: Int) {
-                paint.color = color
-                paint.alpha = opacity
-                paint.maskFilter = BlurMaskFilter(radius.coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
-                canvas.drawBitmap(alpha, margin.toFloat(), margin.toFloat(), paint)
-            }
-            fun rim(color: Int, radius: Float, opacity: Int) {
-                paint.color = color
-                paint.alpha = opacity
-                paint.maskFilter = null
-                val diagonal = radius * 0.707f
-                for (x in -1..1) for (y in -1..1) {
-                    if (x == 0 && y == 0) continue
-                    val step = if (x != 0 && y != 0) diagonal else radius
-                    canvas.drawBitmap(alpha, margin + x * step, margin + y * step, paint)
-                }
-            }
-            // Tubo de neon branco: núcleo nítido e duas camadas de halo, sem cor do tema.
-            bloom(Color.WHITE, px * 0.080f, 108)
-            bloom(Color.WHITE, px * 0.039f, 174)
-            rim(Color.WHITE, (px * 0.028f).coerceAtLeast(2f), 112)
-            rim(Color.WHITE, (px * 0.016f).coerceAtLeast(1.2f), 255)
-            paint.maskFilter = null
-            paint.alpha = 255
-            paint.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OUT)
-            canvas.drawBitmap(alpha, margin.toFloat(), margin.toFloat(), paint)
-        } finally {
-            alpha.recycle()
+        val pad = (px * 0.09f).toInt().coerceAtLeast(5)
+        val side = px + pad * 2
+        val rgba = IntArray(side * side)
+        icon.getPixels(rgba, pad * side + pad, side, 0, 0, px, px)
+        val d = FloatArray(rgba.size) {
+            val coverage = Color.alpha(rgba[it]) / 255f
+            if (coverage >= 0.5f) 0.5f - coverage else Float.POSITIVE_INFINITY
         }
-        return out
+        // Distância exterior à área opaca. Usa mínimo, não sobrepõe vários traços deslocados.
+        val diag = 1.4142135f
+        for (y in 1 until side - 1) for (x in 1 until side - 1) {
+            val i = y * side + x
+            var v = minOf(d[i], d[i - 1] + 1f, d[i - side] + 1f)
+            v = minOf(v, d[i - side - 1] + diag, d[i - side + 1] + diag)
+            d[i] = v
+        }
+        for (y in side - 2 downTo 1) for (x in side - 2 downTo 1) {
+            val i = y * side + x
+            var v = minOf(d[i], d[i + 1] + 1f, d[i + side] + 1f)
+            v = minOf(v, d[i + side - 1] + diag, d[i + side + 1] + diag)
+            d[i] = v
+        }
+        val line = (px * 0.014f).coerceAtLeast(1.2f)
+        val spread = (px * 0.045f).coerceAtLeast(3f)
+        for (i in rgba.indices) {
+            val visible = 1f - Color.alpha(rgba[i]) / 255f
+            val edge = (line + 0.5f - d[i]).coerceIn(0f, 1f)
+            val falloff = (1f - (d[i] - line).coerceAtLeast(0f) / spread).coerceIn(0f, 1f)
+            val alpha = (255f * visible * maxOf(edge, 0.37f * falloff * falloff) + 0.5f).toInt()
+            rgba[i] = Color.argb(alpha, 255, 255, 255)
+        }
+        return Bitmap.createBitmap(rgba, side, side, Bitmap.Config.ARGB_8888)
     }
 
     /** Quanto a imagem cresce para caber a sombra (10% de cada lado). */
