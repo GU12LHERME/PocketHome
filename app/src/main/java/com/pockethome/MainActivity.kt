@@ -370,9 +370,16 @@ class MainActivity : Activity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         // A árvore de acessibilidade do GridView não expõe o índice selecionado de forma estável.
         // A prévia só expõe esse estado quando o roteiro de teste habilita a sonda.
-        if (controllerProbe && event.keyCode == KeyEvent.KEYCODE_F12) {
+        if (controllerProbe && event.keyCode in KeyEvent.KEYCODE_F11..KeyEvent.KEYCODE_F12) {
             onPress(event) {
-                android.util.Log.d("PocketHomeTest", "CONTROLES=${currentTab()}|${grid.selectedItemPosition}|${grid.hasFocus()}")
+                if (event.keyCode == KeyEvent.KEYCODE_F11 && adapter.itemOrNull(0) != null) {
+                    grid.requestFocusFromTouch()
+                    select(0)
+                } else if (event.keyCode == KeyEvent.KEYCODE_F12) {
+                    val pos = grid.selectedItemPosition
+                    val ready = grid.hasFocus() && adapter.itemOrNull(pos) != null
+                    android.util.Log.d("PocketHomeTest", "CONTROLES=${currentTab()}|$pos|$ready")
+                }
             }
             return true
         }
