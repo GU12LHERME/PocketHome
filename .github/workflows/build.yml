@@ -38,6 +38,7 @@ jobs:
       - name: Compilar e validar
         env:
           RELEASE_REQUESTED: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publicar }}
+          POCKETHOME_PREVIEW: ${{ startsWith(github.ref, 'refs/heads/preview/') && '1' || '0' }}
           LAUNCHER_KEYSTORE_PASSWORD: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publicar && secrets.LAUNCHER_KEYSTORE_PASSWORD || '' }}
           LAUNCHER_KEY_ALIAS: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publicar && secrets.LAUNCHER_KEY_ALIAS || '' }}
           LAUNCHER_KEY_PASSWORD: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publicar && secrets.LAUNCHER_KEY_PASSWORD || '' }}
@@ -62,6 +63,7 @@ jobs:
           ./gradlew --no-daemon --stacktrace testReleaseUnitTest assembleRelease lintRelease 2>&1 | tee gradle-build.log
       - name: Verificar e empacotar o APK testado
         env:
+          GH_TOKEN: ${{ github.token }}
           RELEASE_REQUESTED: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publicar }}
         run: |
           set -euo pipefail
@@ -75,7 +77,11 @@ jobs:
           cp "${apks[0]}" dist/PocketHome.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs dist/PocketHome.apk | tee assinatura.txt
           if [[ "$RELEASE_REQUESTED" == "true" ]]; then
-            bash .github/verify-release.sh dist/PocketHome.apk
+            # Compara com o APK realmente publicado, não com um número antigo fixo.
+            prior_tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+            mkdir -p "$RUNNER_TEMP/pockethome-prior"
+            gh release download "$prior_tag" --pattern PocketHome.apk --dir "$RUNNER_TEMP/pockethome-prior"
+            bash .github/verify-release.sh dist/PocketHome.apk "$RUNNER_TEMP/pockethome-prior/PocketHome.apk"
           fi
       - name: Resumo da análise (lint e avisos do compilador)
         if: always()
@@ -137,7 +143,7 @@ jobs:
           disable-animations: false
           emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none -memory 3072
           # Cada linha de "script" roda num shell separado: o roteiro fica num arquivo próprio.
-          script: POCKETHOME_TEST_DISPLAY=${{ matrix.tela }} bash .github/emulador.sh
+          script: POCKETHOME_PACKAGE=${{ startsWith(github.ref, 'refs/heads/preview/') && 'com.pockethome.preview' || 'com.pockethome' }} POCKETHOME_TEST_DISPLAY=${{ matrix.tela }} bash .github/emulador.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:

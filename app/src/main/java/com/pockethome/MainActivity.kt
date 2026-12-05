@@ -43,6 +43,7 @@ class MainActivity : Activity() {
     internal lateinit var ambient: View
     internal lateinit var waves: WavesView
     internal lateinit var continueRow: View
+    internal var continueSpec: ContinueSpec? = null
     internal lateinit var continueItems: LinearLayout
     internal lateinit var wallpaper: ImageView
     internal lateinit var dim: View
@@ -51,6 +52,7 @@ class MainActivity : Activity() {
     internal lateinit var tabsScroll: android.widget.HorizontalScrollView
     /** Destaque da aba atual: um "pílula" que desliza até a aba nova. */
     internal lateinit var tabIndicator: View
+    internal var selectedTabView: View? = null
     internal var indicatorAnim: android.animation.ValueAnimator? = null
     internal lateinit var hints: LinearLayout
     internal lateinit var sheet: MenuSheet
@@ -70,6 +72,7 @@ class MainActivity : Activity() {
     internal var loadedIconPx = 0
     /** Cor e estilo de destaque já aplicados (para só refazer o seletor quando mudarem). */
     internal var appliedStyleKey: String? = null
+    internal var wallpaperGeneration = 0L
     internal var wallpaperLoading = false
     internal var wallpaperFailures = 0
 
@@ -86,6 +89,11 @@ class MainActivity : Activity() {
         Diag.tActivity = android.os.SystemClock.elapsedRealtime() - Diag.appStart
         keyTester = KeyTester(root as android.widget.FrameLayout) { diagnosticsMenu(focus = 8) }
         grid = findViewById(R.id.grid)
+        if (!Diag.startupLogged) grid.onFirstIconsDrawn = {
+            Diag.startupLogged = true
+            Diag.tIconsShown = android.os.SystemClock.elapsedRealtime() - Diag.appStart
+            main.post { Diag.log("Abertura", "primeiro desenho dos ícones em ${Diag.tIconsShown} ms") }
+        }
         wallpaper = findViewById(R.id.wallpaper)
         dim = findViewById(R.id.dim)
         empty = findViewById(R.id.empty)
@@ -108,7 +116,7 @@ class MainActivity : Activity() {
         tabs.isFocusable = true
         tabs.isFocusableInTouchMode = false
         tabs.defaultFocusHighlightEnabled = false
-        tabs.setOnFocusChangeListener { _, _ -> buildTabs() }
+        tabs.setOnFocusChangeListener { _, _ -> moveTabIndicator(selectedTabView) }
         // A largura da barra mudou (girar a tela): refaz as abas para caberem no espaço novo.
         tabsScroll.isHorizontalFadingEdgeEnabled = true
         tabsScroll.setFadingEdgeLength(dp(28f).toInt())
@@ -242,13 +250,15 @@ class MainActivity : Activity() {
     internal fun startHud() {
         hud.visibility = View.VISIBLE
         Diag.startFrameMetrics(this)
+        sheet.observeFrames(true)
         main.removeCallbacks(hudTick)
         main.post(hudTick)
     }
 
     internal fun stopHud() {
         main.removeCallbacks(hudTick)
-        Diag.stopFrameMetrics(this)
+        Diag.stopFrameMetrics()
+        sheet.observeFrames(false)
     }
 
     internal fun <T> onWorker(work: () -> T, done: (T) -> Unit) {

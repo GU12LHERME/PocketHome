@@ -13,11 +13,11 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.pockethome"
+        applicationId = if (System.getenv("POCKETHOME_PREVIEW") == "1") "com.pockethome.preview" else "com.pockethome"
         minSdk = 29
         targetSdk = 36
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "3.0.8"
+        versionName = if (System.getenv("POCKETHOME_PREVIEW") == "1") "3.0.9-preview" else "3.0.9"
     }
 
     signingConfigs {

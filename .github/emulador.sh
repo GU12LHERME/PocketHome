@@ -183,6 +183,42 @@ assert any(n.get("resource-id","").endswith(":id/grid") and n.get("focused") == 
   shot brilho-proximo
 fi
 
+# A grade precisa ter um item selecionado; abas ativas são expostas à acessibilidade.
+estado_controle() {
+  local xml
+  xml="$(dump_ui)" || return 1
+  python3 -c '
+import sys, xml.etree.ElementTree as ET
+nodes = list(ET.parse(sys.stdin).iter("node"))
+grid = next(n for n in nodes if n.get("resource-id", "").endswith(":id/grid"))
+apps = [n.get("content-desc") or n.get("text") for n in grid.iter("node")
+        if n.get("selected") == "true" and (n.get("content-desc") or n.get("text"))]
+tabs = [n.get("text") for n in nodes if n.get("selected") == "true"
+        and n.get("clickable") == "true" and n.get("text") and n not in list(grid.iter("node"))]
+assert apps and len(tabs) == 1, (apps, tabs)
+print(tabs[0] + "|" + apps[0])
+' <<< "$xml"
+}
+
+# Pressiona os gatilhos um de cada vez: pressionar ambos antes de checar poderia mascarar um salto.
+adb shell am force-stop "$package"
+adb shell am start -W -n "$package/com.pockethome.MainActivity"
+sleep "${POCKETHOME_BOOT_DELAY:-6}"
+antes=$(estado_controle)
+for gatilho in 104 105; do
+  key "$gatilho"
+  [[ "$(estado_controle)" == "$antes" ]] || {
+    echo "::error::L2 ou R2 mudou o app ou a aba selecionada"
+    exit 1
+  }
+done
+key 103
+depois=$(estado_controle)
+[[ "${depois%%|*}" != "${antes%%|*}" ]] || { echo "::error::R1 não trocou de aba"; exit 1; }
+key 102
+voltou=$(estado_controle)
+[[ "${voltou%%|*}" == "${antes%%|*}" ]] || { echo "::error::L1 não voltou à aba anterior"; exit 1; }
+
 # Navegação geral: grade, abas (R1/L1), menu (START), personalizar (SELECT), opções (X), voltar.
 key 20 20 22 22 96 4 103 103 102 108 4 109 4 99 4 19 19 21 22 96 4
 

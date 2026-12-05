@@ -28,6 +28,16 @@ class AutoGridView @JvmOverloads constructor(
     /** Recebe (largura útil, altura útil, é retrato?) e aplica colunas/ícones antes de a grade se medir. */
     var onSpec: ((width: Int, height: Int, portrait: Boolean) -> Unit)? = null
     private var lastHeight = 0
+    internal var onFirstIconsDrawn: (() -> Unit)? = null
+
+    override fun dispatchDraw(canvas: android.graphics.Canvas) {
+        super.dispatchDraw(canvas)
+        val callback = onFirstIconsDrawn ?: return
+        if (childCount > 0 && (adapter as? AppAdapter)?.itemOrNull(firstVisiblePosition) != null) {
+            onFirstIconsDrawn = null
+            callback()
+        }
+    }
 
     /** Deslizar o dedo para o lado: +1 = próxima aba (dedo para a esquerda), -1 = anterior. */
     var onSwipe: ((direction: Int) -> Unit)? = null

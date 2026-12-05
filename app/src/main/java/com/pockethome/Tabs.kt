@@ -120,6 +120,7 @@ internal fun MainActivity.buildTabs() {
             gravity = Gravity.CENTER
             isSingleLine = true
             isClickable = true
+            isSelected = selected
             isFocusable = false
             setPadding(dp(14f).toInt(), 0, dp(14f).toInt(), 0)
             // O fundo da aba atual é o destaque deslizante (atrás); aqui só o efeito de toque.
@@ -135,7 +136,9 @@ internal fun MainActivity.buildTabs() {
     fitTabs(views)
     // Com muitas abas, rola a barra para a aba atual ficar visível, e desliza o destaque até ela.
     val target = selectedView
+    selectedTabView = target
     tabs.post {
+        if (selectedTabView !== target) return@post
         moveTabIndicator(target)
         target?.let { v -> tabsScroll.smoothScrollTo((v.left - dp(48f).toInt()).coerceAtLeast(0), 0) }
     }

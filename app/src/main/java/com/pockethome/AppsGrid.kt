@@ -67,14 +67,25 @@ internal fun MainActivity.setHighlighted(pos: Int, on: Boolean) {
     else { box.scaleX = scale; box.scaleY = scale }
 }
 
+internal data class ContinueSpec(
+    val apps: List<AppEntry>,
+    val accent: Int, val glow: Boolean, val iconPx: Int,
+)
+
 /** Fileira com os últimos apps abertos, só na aba Todos. Navegável pelo controle (direcional para cima). */
 internal fun MainActivity.buildContinue() {
     val recents = if (prefs.showContinue && currentTab() == Prefs.TAB_ALL) AppRepository.recent(allApps, prefs, 8) else emptyList()
+    val accent = prefs.accent.color
+    val useGlow = prefs.selectStyle == Prefs.SelectStyle.ICON_GLOW
+    val zoom = loadedIconPx
+    val signature = ContinueSpec(recents, accent, useGlow, zoom)
+    if (continueSpec == signature) return
+    continueSpec = signature
+    val previousFocus = (currentFocus?.tag as? AppEntry)?.component
     val wasVisible = continueRow.visibility == View.VISIBLE
     continueItems.removeAllViews()
     continueRow.visibility = if (recents.isEmpty()) View.GONE else View.VISIBLE
     val size = dp(44f).toInt()
-    val accent = prefs.accent.color
     for (app in recents) {
         val cell = android.widget.FrameLayout(this).apply {
             tag = app
@@ -91,14 +102,18 @@ internal fun MainActivity.buildContinue() {
             val m = -(view - size) / 2
             val image = ImageView(this@buildContinue).apply { setImageBitmap(app.icon) }
             addView(image, android.widget.FrameLayout.LayoutParams(view, view).apply { setMargins(m, m, m, m) })
-            val halo = if (prefs.selectStyle == Prefs.SelectStyle.ICON_GLOW)
-                app.selectionGlow?.let { showIconHalo(this, image, null, it, visible = false) } else null
+            val halo = if (useGlow) FocusHalo(this, image) else null
             setOnFocusChangeListener { _, has ->
-                halo?.visibility = if (has) View.VISIBLE else View.INVISIBLE
+                halo?.show(if (has) app.haloSource else null)
                 if (has && prefs.ambient == Prefs.Ambient.APP) setAmbient(app.color)
             }
         }
         continueItems.addView(cell)
+    }
+    if (previousFocus != null) {
+        val restored = (0 until continueItems.childCount).asSequence().map(continueItems::getChildAt)
+            .firstOrNull { (it.tag as? AppEntry)?.component == previousFocus }
+        if (restored == null || !restored.requestFocus()) grid.requestFocus()
     }
     if (wasVisible != (continueRow.visibility == View.VISIBLE)) Diag.log("Continuar", if (recents.isEmpty()) "oculta" else "${recents.size} apps")
 }
@@ -153,7 +168,7 @@ internal fun MainActivity.loadApps() {
 
 internal fun MainActivity.refreshGrid(
     keep: ComponentName? = adapter.itemOrNull(grid.selectedItemPosition)?.component,
-    takeFocus: Boolean = !tabs.hasFocus(),
+    takeFocus: Boolean = !tabs.hasFocus() && !continueItems.hasFocus(),
     force: Boolean = false,
 ) {
     tabCounts = AppRepository.counts(allApps, prefs.hidden)
@@ -165,12 +180,6 @@ internal fun MainActivity.refreshGrid(
     buildTabs()
     buildContinue()
     applyAmbient()
-    if (!Diag.startupLogged && visible.isNotEmpty()) {
-        Diag.startupLogged = true
-        val sinceStart = android.os.SystemClock.elapsedRealtime() - Diag.appStart
-        Diag.tIconsShown = sinceStart
-        grid.post { Diag.log("Abertura", "ícones na tela ${sinceStart} ms após iniciar o app") }
-    }
     if (visible.isNotEmpty()) {
         val target = adapter.indexOf(keep).takeIf { it >= 0 } ?: 0
         if (changed || target != grid.selectedItemPosition) select(target, takeFocus)

@@ -50,3 +50,44 @@ internal fun showIconHalo(
     halo.visibility = if (visible) View.VISIBLE else View.INVISIBLE
     return halo
 }
+
+/** Mantém a máscara só na célula que está focada; ignora entregas de foco antigo. */
+internal class FocusHalo(private val parent: FrameLayout, private val icon: ImageView) :
+    View.OnAttachStateChangeListener {
+    private var overlay: IconHaloView? = null
+    private var source: HaloSource? = null
+    private var generation = 0
+    private var pending: java.util.concurrent.Future<*>? = null
+
+    init { parent.addOnAttachStateChangeListener(this) }
+
+    fun show(next: HaloSource?) {
+        if (next?.key == source?.key) return
+        cancel()
+        source = next
+        if (parent.isAttachedToWindow) render()
+    }
+
+    private fun render() {
+        val request = source ?: return
+        val token = ++generation
+        pending = AppRepository.requestGlow(icon.context, request) { mask ->
+            if (generation == token && parent.isAttachedToWindow && mask != null) {
+                overlay = showIconHalo(parent, icon, overlay, mask, visible = true)
+            }
+        }
+    }
+
+    private fun cancel() {
+        generation++
+        pending?.cancel(false)
+        pending = null
+        overlay?.apply { visibility = View.INVISIBLE; mask = null }
+    }
+
+    override fun onViewAttachedToWindow(v: View) {
+        val token = generation
+        v.post { if (v.isAttachedToWindow && generation == token) render() }
+    }
+    override fun onViewDetachedFromWindow(v: View) { cancel() }
+}

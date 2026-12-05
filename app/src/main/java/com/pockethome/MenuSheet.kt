@@ -139,17 +139,42 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         val s = shown ?: return
         if (!d.isShowing) return
         val focused = shownViews.indexOfFirst { it.hasFocus() }.coerceAtLeast(0)
+        val header = shownHeaderFocus?.capture(d.currentFocus)
+        val editor = (d.currentFocus as? EditText)?.takeIf { s.extra != null }
+        val selection = editor?.let { it.selectionStart to it.selectionEnd }
+        val imeWasVisible = editor != null && Build.VERSION.SDK_INT >= 30 &&
+            d.window?.decorView?.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true
         (s.extra?.parent as? ViewGroup)?.removeView(s.extra)
         val keep = navFrom
         val keepPending = pendingNav
         val keepResult = pendingResult
         navFrom = null; pendingNav = null
         show(s.title, s.rows, focused, s.subtitle, s.footer, s.extra, s.onCancel, s.grid, animate = false,
-            reopen = s.reopen, compactSettings = s.compactSettings)
+            reopen = s.reopen, compactSettings = s.compactSettings, preserveEditor = editor != null)
+        header?.let { shownHeaderFocus?.restore(it) }
+        if (editor != null && selection != null) {
+            editor.requestFocus()
+            if (selection.first >= 0 && selection.second >= 0) editor.setSelection(selection.first, selection.second)
+            if (imeWasVisible) editor.post {
+                if (current === d && editor.isFocused) {
+                    activity.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+                        ?.showSoftInput(editor, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                }
+            }
+        }
         navFrom = keep; pendingNav = keepPending; pendingResult = keepResult
     }
 
+    private var shownHeaderFocus: HeaderFocus? = null
     private var current: Dialog? = null
+
+    internal fun observeFrames(enabled: Boolean) {
+        if (!enabled) {
+            Diag.stopFrameMetrics(menu = true)
+            return
+        }
+        current?.window?.let { Diag.startFrameMetrics(activity, it, menu = true) }
+    }
 
     /**
      * Janela do menu. Toda forma de "cancelar" (B, Voltar, gesto de voltar, tocar fora) passa
@@ -191,6 +216,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         current?.dismiss()
         current = null
         shown = null
+        shownHeaderFocus = null
         pendingNav = null
         pendingResult = null
     }
@@ -213,6 +239,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         /** Painel principal e Personalizar podem compactar o layout em paisagem. */
         compactSettings: Boolean = false,
         focusFromController: Boolean = false,
+        preserveEditor: Boolean = false,
     ): Dialog {
         val previous = if (!backing && !replace) navFrom ?: pendingNav else null
         val canGoBack = backStack.hasPrevious || previous != null
@@ -297,9 +324,10 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         val now = Shown(title, rows, subtitle, footer, extra, onCancel, grid, reopen, compactSettings)
         shown = now
         shownViews = rowViews
+        shownHeaderFocus = headerFocus
         reopenCurrent = reopen ?: { f -> reshow(now, f) }
         val dialog = (reuse ?: SheetDialog()) as SheetDialog
-        if (reuse != null) {
+        if (reuse != null && !preserveEditor) {
             // Vindo de um campo de texto (renomear), o teclado não deve ficar aberto.
             reuse.window?.let { w ->
                 activity.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
@@ -351,7 +379,10 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
             pendingResult = null
             if (backStack.hasPrevious) back() else onCancel?.invoke()
         }
-        dialog.setOnDismissListener { if (current === dialog || current == null) Diag.menuOpen = false }
+        dialog.setOnDismissListener {
+            dialog.window?.let { Diag.stopFrameMetrics(menu = true, window = it) }
+            if (current === dialog || current == null) Diag.menuOpen = false
+        }
         dialog.setOnKeyListener { d, keyCode, event ->
             headerFocus.handle(dialog.currentFocus, event) || handleKey(d, keyCode, event)
         }
@@ -367,6 +398,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         }
         current = dialog
         Diag.menuOpen = true
+        if (prefs.showHud && activity.lifecycleResumed) observeFrames(true)
         // Animação padrão de todo menu: zoom de 92% a 100%. Abrindo do zero, também surge do
         // transparente; trocando de menu (ir/voltar) o cartão não fica transparente, para a tela
         // não escurecer no meio da troca.
@@ -530,6 +562,16 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
     /** Liga a primeira linha ao cabeçalho sem mudar a busca de foco nas outras linhas. */
     private class HeaderFocus(private val buttons: List<Button>, private val entryViews: List<View>) {
         private var returnView: View? = null
+
+        fun capture(focus: View?): Pair<Int, Int>? {
+            val button = buttons.indexOfFirst { it === focus }
+            return if (button < 0) null else button to entryViews.indexOfFirst { it === returnView }
+        }
+
+        fun restore(state: Pair<Int, Int>) {
+            returnView = entryViews.getOrNull(state.second)
+            buttons.getOrNull(state.first)?.requestFocus()
+        }
 
         fun handle(focus: View?, event: KeyEvent): Boolean {
             val key = event.keyCode

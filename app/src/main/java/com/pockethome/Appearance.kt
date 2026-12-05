@@ -47,7 +47,6 @@ internal fun MainActivity.applyAppearance() {
     adapter.labelMode = prefs.labelMode
     adapter.selectZoom = prefs.selectZoom
     val useGlow = prefs.selectStyle == Prefs.SelectStyle.ICON_GLOW
-    val glowChanged = adapter.useIconGlow != useGlow
     adapter.useIconGlow = useGlow
     adapter.textDensity = resources.displayMetrics.density * resources.configuration.fontScale
     adapter.textSizeSp = prefs.textSize.sp
@@ -80,7 +79,7 @@ internal fun MainActivity.applyAppearance() {
     applyAmbient()
     updateWaves()
     // Tamanho do ícone mudou: os bitmaps são refeitos no tamanho novo.
-    if ((loadedIconPx != 0 && loadedIconPx != iconPx()) || (glowChanged && (loading || loadedIconPx != 0))) loadApps()
+    if (loadedIconPx != 0 && loadedIconPx != iconPx()) loadApps()
 }
 
 internal fun MainActivity.iconPx() = dp(prefs.iconSize.dp.toFloat()).toInt()
@@ -256,12 +255,13 @@ internal fun MainActivity.applyAmbient() {
 internal fun MainActivity.setAmbient(target: Int) {
     if (ambient.background !== ambientDrawable) ambient.background = ambientDrawable
     if (target == ambientColor) return
+    val from = ambientDrawable.color
     ambientAnim?.cancel()
     fun paint(c: Int) { ambientDrawable.color = c }
     if (!prefs.animations || ambientColor == Color.TRANSPARENT) {
         ambientColor = target; paint(target); return
     }
-    ambientAnim = android.animation.ValueAnimator.ofArgb(ambientColor, target).apply {
+    ambientAnim = android.animation.ValueAnimator.ofArgb(from, target).apply {
         duration = 320
         addUpdateListener { paint(it.animatedValue as Int) }
         start()

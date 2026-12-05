@@ -31,10 +31,11 @@ internal fun MainActivity.diagnosticsMenu(focus: Int = 1) {
     }
     rows += MenuSheet.Row("Teste de carregamento", submenu = true, icon = R.drawable.ic_m_refresh, async = true) { loadBenchmark() }
     textRow("Duração dos quadros", R.drawable.ic_m_columns, "Duração dos quadros") {
-        "Quadros desde a última vez que as medições foram zeradas.\n" +
-            "Com tela de ${"%.0f".format(Diag.refreshRate(this))} Hz, cada quadro tem ${"%.1f".format(1000 / Diag.refreshRate(this))} ms.\n\n" +
-            Diag.histogram() + "\n\nOnde os travados gastaram tempo: " + Diag.jankBreakdown() +
-            "\n\nAbertura: " + Diag.timeline()
+        "Abertura: " + Diag.timeline() + "\n\n" +
+            listOf(false to "Grade", true to "Menu").joinToString("\n\n") { (menu, label) ->
+                "$label: ${Diag.frameSummary(menu)}\n${Diag.histogram(menu)}" +
+                    "\nOnde os travados gastaram tempo: ${Diag.jankBreakdown(menu)}"
+            }
     }
 
     section("Detectores")
@@ -130,28 +131,23 @@ internal fun MainActivity.loadBenchmark() {
         ))
     }
     worker.execute {
-        fun measure(): Long {
+        fun measure(): Pair<Long, Int> {
             val t0 = android.os.SystemClock.elapsedRealtime()
-            AppRepository.queryAll(this, prefs, px)
-            return android.os.SystemClock.elapsedRealtime() - t0
+            val apps = AppRepository.queryAll(this, prefs, px)
+            return (android.os.SystemClock.elapsedRealtime() - t0) to apps.size
         }
-        val warm = measure()                  // tudo em memória
+        val (warm) = measure()                // cache em memória, se já houver
         AppRepository.invalidate(null)
-        val disk = measure()                  // lendo PNGs do disco
+        val (disk) = measure()                // lendo PNGs do disco
         AppRepository.clearAll(this)
-        val cold = measure()                  // desenhando todos os ícones
-        val apps = AppRepository.queryAll(this, prefs, px)
-        val text = "Apps: ${apps.size}\n" +
+        val (cold, count) = measure()         // desenhando todos os ícones
+        val text = "Apps: $count\n" +
             "Com cache em memória: $warm ms\n" +
             "Lendo do disco: $disk ms\n" +
             "Desenhando do zero: $cold ms\n\n" +
             "Memória: ${Diag.memoryLine()}"
         Diag.log("Teste", text.replace("\n", " | "))
-        main.post {
-            allApps = apps
-            refreshGrid()
-            showBenchmark(text)
-        }
+        main.post { showBenchmark(text) }
     }
 }
 

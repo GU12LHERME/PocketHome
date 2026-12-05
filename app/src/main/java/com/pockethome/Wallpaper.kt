@@ -55,6 +55,9 @@ internal fun MainActivity.releaseWallpaperPermission() {
 }
 
 internal fun MainActivity.removeWallpaper() {
+    wallpaperGeneration++
+    wallpaperLoading = false
+    wallpaperFailures = 0
     releaseWallpaperPermission()
     prefs.wallpaperUri = null
     wallpaperColor = null
@@ -65,6 +68,7 @@ internal fun MainActivity.removeWallpaper() {
 internal fun MainActivity.loadWallpaper(userPicked: Boolean = false) {
     val saved = prefs.wallpaperUri ?: return showWallpaper(null)
     wallpaperLoading = true
+    val generation = ++wallpaperGeneration
     val metrics = resources.displayMetrics
     val maxSide = maxOf(metrics.widthPixels, metrics.heightPixels)
     worker.execute {
@@ -93,6 +97,10 @@ internal fun MainActivity.loadWallpaper(userPicked: Boolean = false) {
             IconRenderer.dominantColor(small).also { small.recycle() }
         }.getOrNull()
         main.post {
+            if (isDestroyed || isFinishing || generation != wallpaperGeneration || prefs.wallpaperUri != saved) {
+                bmp?.recycle()
+                return@post
+            }
             wallpaperLoading = false
             if (bmp == null) wallpaperFailures++ else wallpaperFailures = 0
             if (bmp == null && userPicked) {

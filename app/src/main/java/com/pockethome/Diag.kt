@@ -62,18 +62,27 @@ object Diag {
     /** Existe travamento salvo? Lido fora da thread principal ao abrir o app. */
     @Volatile var hasCrash = false
 
-    // Quadros
-    @Volatile var frames = 0
-    @Volatile var jankFrames = 0
-    @Volatile var worstFrameMs = 0f
-    private var totalFrames = 0L
-    private var totalJank = 0L
-    /** Soma do tempo de cada fase nos quadros travados, para saber o que mais pesa. */
-    private val jankPhases = LongArray(8) // uma posição por fase em PHASES
-    private var lastSlowLog = 0L
-    /** Histograma de duração dos quadros. */
+    private val frameLock = Any()
     private val HIST_LIMITS = floatArrayOf(8.4f, 11.2f, 16.7f, 33.4f, 50f)
-    private val hist = LongArray(HIST_LIMITS.size + 1)
+    private class FrameSeries {
+        var frames = 0
+        var jank = 0
+        var worst = 0f
+        var total = 0L
+        var totalJank = 0L
+        var dropped = 0L
+        var lastSlowLog = 0L
+        val phases = LongArray(8)
+        val hist = LongArray(6)
+        fun reset() {
+            frames = 0; jank = 0; worst = 0f
+            total = 0; totalJank = 0; dropped = 0; lastSlowLog = 0
+            phases.fill(0); hist.fill(0)
+        }
+    }
+    private val launcherFrames = FrameSeries()
+    private val menuFrames = FrameSeries()
+    private fun series(menu: Boolean) = if (menu) menuFrames else launcherFrames
 
     fun log(tag: String, msg: String) {
         val line = "${timeFmt.format(Date())} [$tag] $msg"
@@ -168,66 +177,86 @@ object Diag {
         "atraso" to FrameMetrics.UNKNOWN_DELAY_DURATION,
     )
 
-    private var frameListener: Window.OnFrameMetricsAvailableListener? = null
+    private data class FrameObserver(val window: Window, val listener: Window.OnFrameMetricsAvailableListener)
+    private val observers = mutableMapOf<Boolean, FrameObserver>() // acessado na thread principal
     private val frameHandler by lazy { Handler(Looper.getMainLooper()) }
 
-    /** Mede cada quadro desenhado. Um quadro "travado" passa de 1,5× o tempo da taxa da tela. */
-    fun startFrameMetrics(activity: Activity) {
-        if (frameListener != null) return
-        val refresh = refreshRate(activity)
-        val budgetNs = (1_000_000_000f / refresh * 1.5f).toLong()
-        val l = Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
-            // Primeiro quadro da janela sempre é lento (criação); não conta.
-            if (metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 1L) return@OnFrameMetricsAvailableListener
-            val total = metrics.getMetric(FrameMetrics.TOTAL_DURATION)
-            frames++; totalFrames++
-            val ms = total / 1_000_000f
-            if (ms > worstFrameMs) worstFrameMs = ms
-            hist[HIST_LIMITS.indexOfFirst { ms < it }.let { if (it < 0) HIST_LIMITS.size else it }]++
-            if (total > budgetNs) {
-                jankFrames++; totalJank++
-                val parts = LongArray(PHASES.size) { i -> metrics.getMetric(PHASES[i].second).coerceAtLeast(0) }
-                parts.forEachIndexed { i, v -> jankPhases[i] += v }
-                // Quadros muito lentos (> 2× o normal) vão para o registro, no máximo 4 por segundo.
-                val now = SystemClock.elapsedRealtime()
-                if (total > budgetNs * 4 / 3 && now - lastSlowLog > 250) {
-                    lastSlowLog = now
-                    val top = parts.indices.sortedByDescending { parts[it] }.take(3)
-                        .joinToString(", ") { "${PHASES[it].first} ${"%.1f".format(parts[it] / 1e6)}" }
-                    val outside = (total - parts.sum()) / 1e6
-                    val gpu = if (Build.VERSION.SDK_INT >= 31) metrics.getMetric(FrameMetrics.GPU_DURATION) / 1e6 else -1.0
-                    log("Quadro", "lento ${"%.1f".format(ms)} ms ($top" +
-                        (if (outside > 5) ", fora das fases ${"%.1f".format(outside)}" else "") +
-                        (if (gpu >= 0) ", GPU real ${"%.1f".format(gpu)}" else "") +
-                        (if (menuOpen) ", menu aberto" else "") + ")")
+    /** As duas janelas têm métricas separadas; amostras perdidas nunca contam como quadros rápidos. */
+    fun startFrameMetrics(activity: Activity, window: Window = activity.window, menu: Boolean = false) {
+        if (observers[menu]?.window === window) return
+        stopFrameMetrics(menu)
+        val state = series(menu)
+        val listener = object : Window.OnFrameMetricsAvailableListener {
+            override fun onFrameMetricsAvailable(source: Window, metrics: FrameMetrics, dropped: Int) {
+                if (observers[menu]?.listener !== this) return
+                val first = metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 1L
+                val total = metrics.getMetric(FrameMetrics.TOTAL_DURATION)
+                val deadline = if (Build.VERSION.SDK_INT >= 31) metrics.getMetric(FrameMetrics.DEADLINE) else -1L
+                val interval = if (deadline > 0L) deadline else (1_000_000_000.0 / refreshRate(activity)).toLong()
+                val budgetNs = interval + interval / 2
+                val slow = synchronized(frameLock) {
+                    state.dropped += dropped.coerceAtLeast(0)
+                    if (first || total < 0) return
+                    state.frames++; state.total++
+                    val ms = total / 1_000_000f
+                    if (ms > state.worst) state.worst = ms
+                    state.hist[HIST_LIMITS.indexOfFirst { ms < it }.let { if (it < 0) HIST_LIMITS.size else it }]++
+                    if (total <= budgetNs) return
+                    state.jank++; state.totalJank++
+                    val parts = LongArray(PHASES.size) { i -> metrics.getMetric(PHASES[i].second).coerceAtLeast(0) }
+                    parts.forEachIndexed { i, v -> state.phases[i] += v }
+                    val now = SystemClock.elapsedRealtime()
+                    if (total <= interval * 2 || now - state.lastSlowLog <= 250) return
+                    state.lastSlowLog = now
+                    parts
                 }
+                val top = slow.indices.sortedByDescending { slow[it] }.take(3)
+                    .joinToString(", ") { "${PHASES[it].first} ${"%.1f".format(slow[it] / 1e6)}" }
+                val outside = (total - slow.sum()) / 1e6
+                val gpu = if (Build.VERSION.SDK_INT >= 31) metrics.getMetric(FrameMetrics.GPU_DURATION) / 1e6 else -1.0
+                log("Quadro", "${if (menu) "menu" else "grade"} lento ${"%.1f".format(total / 1e6)} ms ($top" +
+                    (if (outside > 5) ", fora das fases ${"%.1f".format(outside)}" else "") +
+                    (if (gpu >= 0) ", GPU real ${"%.1f".format(gpu)}" else "") + ")")
             }
         }
-        activity.window.addOnFrameMetricsAvailableListener(l, frameHandler)
-        frameListener = l
+        window.addOnFrameMetricsAvailableListener(listener, frameHandler)
+        observers[menu] = FrameObserver(window, listener)
     }
 
     fun refreshRate(activity: Activity): Float =
-        if (Build.VERSION.SDK_INT >= 30) activity.display?.refreshRate ?: 60f
-        else @Suppress("DEPRECATION") activity.windowManager.defaultDisplay.refreshRate
+        (if (Build.VERSION.SDK_INT >= 30) activity.display?.refreshRate ?: 60f
+        else @Suppress("DEPRECATION") activity.windowManager.defaultDisplay.refreshRate).let {
+            if (it.isFinite() && it > 0) it else 60f
+        }
 
-    fun stopFrameMetrics(activity: Activity) {
-        frameListener?.let { runCatching { activity.window.removeOnFrameMetricsAvailableListener(it) } }
-        frameListener = null
+    fun stopFrameMetrics(menu: Boolean = false, window: Window? = null) {
+        val active = observers[menu] ?: return
+        if (window != null && active.window !== window) return
+        observers.remove(menu)
+        runCatching { active.window.removeOnFrameMetricsAvailableListener(active.listener) }
     }
 
-    /** Lê e zera os contadores da janela de tempo atual (para o painel). */
-    fun takeFrameWindow(): Triple<Int, Int, Float> {
-        val r = Triple(frames, jankFrames, worstFrameMs)
-        frames = 0; jankFrames = 0; worstFrameMs = 0f
-        return r
+    /** Lê e zera os contadores da janela de tempo atual (só grade, para o painel). */
+    fun takeFrameWindow(): Triple<Int, Int, Float> = synchronized(frameLock) {
+        val s = launcherFrames
+        Triple(s.frames, s.jank, s.worst).also { s.frames = 0; s.jank = 0; s.worst = 0f }
     }
 
-    /** Distribuição da duração dos quadros, em texto. */
-    fun histogram(): String {
+    fun frameSummary(menu: Boolean = false): String {
+        val (total, jank, dropped) = synchronized(frameLock) {
+            val s = series(menu)
+            Triple(s.total, s.totalJank, s.dropped)
+        }
+        if (total == 0L) return "sem quadros medidos · amostras perdidas: $dropped"
+        val pct = "%.2f".format(jank * 100.0 / total)
+        return "$total quadros · $jank travados ($pct%) · amostras perdidas: $dropped"
+    }
+
+    fun histogram(menu: Boolean = false): String {
+        val hist = synchronized(frameLock) { series(menu).hist.clone() }
         val total = hist.sum()
         if (total == 0L) return "sem dados (ligue o painel de desempenho)"
-        val names = listOf("< 8 ms", "8–11 ms", "11–17 ms", "17–33 ms", "33–50 ms", "> 50 ms")
+        val names = listOf("< 8,4 ms", "8,4–11,2", "11,2–16,7", "16,7–33,4", "33,4–50", "≥ 50 ms")
         return names.indices.joinToString("\n") { i ->
             val pct = hist[i] * 100.0 / total
             "  ${names[i].padEnd(9)} ${"█".repeat((pct / 4).toInt().coerceAtMost(25)).padEnd(25)} ${"%.1f".format(pct)}% (${hist[i]})"
@@ -236,9 +265,7 @@ object Diag {
 
     /** Zera todas as medições, para um teste limpo. */
     fun resetStats() {
-        frames = 0; jankFrames = 0; worstFrameMs = 0f
-        totalFrames = 0; totalJank = 0
-        jankPhases.fill(0); hist.fill(0)
+        synchronized(frameLock) { launcherFrames.reset(); menuFrames.reset() }
         iconMemHits.set(0); iconDiskHits.set(0); iconRenders.set(0)
         layoutPasses = 0; slowIcons.clear(); mainBlocks = 0; worstBlockMs = 0
         log("Diag", "medições zeradas")
@@ -319,10 +346,11 @@ object Diag {
 
     fun timeline(): String =
         if (tActivity == 0L) "sem dados"
-        else "processo → tela criada ${tActivity} ms → 1º quadro ${tFirstFrame} ms → apps carregados ${tAppsLoaded} ms → ícones na tela ${tIconsShown} ms"
+        else "processo → tela criada ${tActivity} ms → 1º quadro ${tFirstFrame} ms → apps carregados ${tAppsLoaded} ms → primeiro desenho dos ícones ${if (tIconsShown > 0) "$tIconsShown ms" else "pendente"}"
 
     /** Em que fase os quadros travados gastaram tempo, em %. */
-    fun jankBreakdown(): String {
+    fun jankBreakdown(menu: Boolean = false): String {
+        val jankPhases = synchronized(frameLock) { series(menu).phases.clone() }
         val sum = jankPhases.sum()
         if (sum == 0L) return "sem dados (ligue o painel de desempenho)"
         return PHASES.indices.sortedByDescending { jankPhases[it] }
@@ -363,11 +391,12 @@ object Diag {
             appendLine("Cache de ícones: ${cacheLine()}")
             appendLine("Última carga: $lastLoadApps apps em $lastLoadMs ms")
             appendLine("Grade: $gridInfo (montagens: $layoutPasses, medições provisórias ignoradas: $skippedPasses)")
-            appendLine("Quadros medidos: $totalFrames, travados: $totalJank" +
-                (if (totalFrames > 0) " (${totalJank * 100 / totalFrames}%)" else ""))
-            appendLine("Onde os travados gastaram tempo: ${jankBreakdown()}")
-            appendLine("Duração dos quadros:")
-            appendLine(histogram())
+            for ((menu, label) in listOf(false to "Grade", true to "Menu")) {
+                appendLine("$label: ${frameSummary(menu)}")
+                appendLine("Onde os travados gastaram tempo: ${jankBreakdown(menu)}")
+                appendLine("Duração dos quadros:")
+                appendLine(histogram(menu))
+            }
             appendLine("Thread principal presa (vigia): $mainBlocks vezes, pior ${worstBlockMs} ms")
             appendLine("Abertura: ${timeline()}")
             if (slowIcons.isNotEmpty()) appendLine("Ícones mais lentos: " +
