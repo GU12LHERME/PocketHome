@@ -78,8 +78,12 @@ class MainActivity : Activity() {
 
     // ================================================================ Ciclo de vida
 
+    private var controllerProbe = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        controllerProbe = packageName == "com.pockethome.preview" &&
+            intent.getBooleanExtra("pockethome_test_controls", false)
         setContentView(R.layout.activity_main)
         prefs = Prefs(this)
         enableEdgeToEdge()
@@ -364,6 +368,14 @@ class MainActivity : Activity() {
     // ================================================================ Controles
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // A árvore de acessibilidade do GridView não expõe o índice selecionado de forma estável.
+        // A prévia só expõe esse estado quando o roteiro de teste habilita a sonda.
+        if (controllerProbe && event.keyCode == KeyEvent.KEYCODE_F12) {
+            onPress(event) {
+                android.util.Log.d("PocketHomeTest", "CONTROLES=${currentTab()}|${grid.selectedItemPosition}|${grid.hasFocus()}")
+            }
+            return true
+        }
         if (keyTester.active) return keyTester.onKey(event)
         // Gatilhos não navegam na tela inicial (nem no pressionar, nem no soltar).
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_L2 || event.keyCode == KeyEvent.KEYCODE_BUTTON_R2) return true
