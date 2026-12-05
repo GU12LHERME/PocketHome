@@ -6,6 +6,7 @@ plugins {
 }
 
 // Assinatura fixa opcional (secrets do GitHub). Sem ela, o APK sai assinado com a chave de debug.
+val preview = System.getenv("POCKETHOME_PREVIEW") == "1"
 val keystorePath: String? = System.getenv("LAUNCHER_KEYSTORE")
 
 android {
@@ -13,11 +14,12 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = if (System.getenv("POCKETHOME_PREVIEW") == "1") "com.pockethome.preview" else "com.pockethome"
+        applicationId = if (preview) "com.pockethome.preview" else "com.pockethome"
+        manifestPlaceholders["pocketHomeLabel"] = if (preview) "PocketHome Preview" else "@string/app_name"
         minSdk = 29
         targetSdk = 36
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = if (System.getenv("POCKETHOME_PREVIEW") == "1") "3.0.9-preview" else "3.0.9"
+        versionName = if (preview) "3.0.9-preview" else "3.0.9"
     }
 
     signingConfigs {

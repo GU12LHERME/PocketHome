@@ -168,7 +168,10 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
     private var shownHeaderFocus: HeaderFocus? = null
     private var current: Dialog? = null
 
+    private var measureFrames = false
+
     internal fun observeFrames(enabled: Boolean) {
+        measureFrames = enabled
         if (!enabled) {
             Diag.stopFrameMetrics(menu = true)
             return
@@ -398,7 +401,7 @@ class MenuSheet(private val activity: Activity, private val prefs: Prefs) {
         }
         current = dialog
         Diag.menuOpen = true
-        if (prefs.showHud && activity.lifecycleResumed) observeFrames(true)
+        if (measureFrames) observeFrames(true)
         // Animação padrão de todo menu: zoom de 92% a 100%. Abrindo do zero, também surge do
         // transparente; trocando de menu (ir/voltar) o cartão não fica transparente, para a tela
         // não escurecer no meio da troca.

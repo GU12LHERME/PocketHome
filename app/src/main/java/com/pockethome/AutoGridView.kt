@@ -33,7 +33,9 @@ class AutoGridView @JvmOverloads constructor(
     override fun dispatchDraw(canvas: android.graphics.Canvas) {
         super.dispatchDraw(canvas)
         val callback = onFirstIconsDrawn ?: return
-        if (childCount > 0 && (adapter as? AppAdapter)?.itemOrNull(firstVisiblePosition) != null) {
+        val icon = getChildAt(0)?.findViewById<android.widget.ImageView>(R.id.icon)
+        if (icon?.drawable is android.graphics.drawable.BitmapDrawable &&
+            (adapter as? AppAdapter)?.itemOrNull(firstVisiblePosition) != null) {
             onFirstIconsDrawn = null
             callback()
         }
